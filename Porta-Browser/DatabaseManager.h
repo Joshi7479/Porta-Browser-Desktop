@@ -43,6 +43,10 @@ public:
     bool deleteallhistory();
     bool savesavehistorystate(const bool &saveinvertlayoutstate);
     bool loadsavehistorystate();
+    bool addlasturl(const QString &name, const QString &url);
+    void loadlasttabs();
+    bool deletealllasttabs();
+    bool deletelasttab(QString url);
 
 private:
     QString m_connectionName;

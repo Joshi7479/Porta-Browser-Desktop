@@ -119,6 +119,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         currenthotkeyurl = "empty";
     }
 
+    const QList<LastTabs> entries = m_db.loadlasttabs();
+
     auto *central = new QWidget(this);
     auto *progress = new QProgressBar(central);
     auto *layout = new QVBoxLayout(central);
@@ -157,7 +159,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     progress->setTextVisible(false);
     progress->setFixedHeight(3);
     progress->setStyleSheet(
-        "QProgressBar {boreder: none; background: transparent; }"
+        "QProgressBar {border: none; background: transparent; }"
             "QProgressBar::chunk {background: #00F0F0; }");
     progress->hide();
     rightlayout->setContentsMargins(0, 0, 0, 0);
@@ -272,9 +274,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     leftcorner->show();
 
 
+
     linedit->installEventFilter(this);
 
-    connect(linedit, &QLineEdit::returnPressed, this, [this, tabwidget, linedit]() {
+    connect(linedit, &QLineEdit::returnPressed, this, [this, tabwidget, progress, linedit]() {
         auto *current = qobject_cast<QWebEngineView *>(tabwidget->currentWidget());
         if (!current) return;
 
@@ -284,6 +287,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         const bool looksLikeUrl =
             !input.contains(' ') &&
             (input.contains('.') || input.startsWith("localhost") || input.contains("://"));
+
+
 
         if (looksLikeUrl) {
             current->load(QUrl::fromUserInput(input));
@@ -295,6 +300,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             current->load(QUrl(searchUrl));
         }
     });
+
+    auto updateUrlBarStyle = [linedit](const QUrl &u) {
+        if (u.scheme() == "http")
+            linedit->setStyleSheet("QLineEdit { background: #F00000; color: white; }");
+        else
+            linedit->setStyleSheet("");
+    };
 
     connect(m_profile, &QWebEngineProfile::downloadRequested, this, [this](QWebEngineDownloadRequest *download) {
         const QString dlDir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
@@ -324,11 +336,18 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         download->accept();
     });
 
-    connect(tabwidget, &QTabWidget::currentChanged, this, [tabwidget, mutesound, linedit](int i) {
-        if (auto *v = qobject_cast<QWebEngineView *>(tabwidget->widget(i)))
+    connect(tabwidget, &QTabWidget::currentChanged, this,
+        [this, star, tabwidget, mutesound, linedit, updateUrlBarStyle](int i) {
+        if (auto *v = qobject_cast<QWebEngineView *>(tabwidget->widget(i))) {
             linedit->setText(v->url().toString());
-        else
+            updateUrlBarStyle(v->url());
+            star->setText(m_db.bookmarkExists(v->url().toString()) ? "🌟" : "⭐");
+        } else {
             linedit->clear();
+            updateUrlBarStyle(QUrl());
+            star->setText("⭐");
+        }
+
         auto *currentview = qobject_cast<QWebEngineView *>(tabwidget->currentWidget());
         if (currentview && currentview->page()) {
             bool newMuteState = !currentview->page()->isAudioMuted();
@@ -377,8 +396,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     auto addNewTab = std::make_shared<std::function<QWebEngineView *(const QUrl &)>>();
 
-    *addNewTab = [this, tabwidget, star, progress, linedit, rightcorner, mutesound, leftcorner, layout, addNewTab]
-             (const QUrl &url) -> QWebEngineView * {
+    *addNewTab = [this, tabwidget, star, progress, linedit, rightcorner, mutesound,
+              leftcorner, layout, addNewTab, updateUrlBarStyle]
+         (const QUrl &url) -> QWebEngineView * {
         auto *view = new QWebEngineView(tabwidget);
 
         auto *page = new BrowserPage(m_profile,
@@ -389,7 +409,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         view->setPage(page);
         view->settings()->setAttribute(QWebEngineSettings::FullScreenSupportEnabled, true);
 
-        connect(page, &QWebEnginePage::audioMutedChanged, this, [this, view, mutesound, tabwidget](bool muted) {
+        connect(page, &QWebEnginePage::audioMutedChanged, this, [view, mutesound, tabwidget](bool muted) {
             if (tabwidget->currentWidget() == view) {
                 mutesound->setText(muted ? "🔇" : "🔊");
             }
@@ -428,16 +448,17 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             if (i != -1) tabwidget->setTabText(i, cuttitle);
         });
 
-        connect(view, &QWebEngineView::urlChanged, this, [this, tabwidget, star, view, linedit](const QUrl &u) {
-            if (tabwidget->currentWidget() == view)
-                linedit->setText(u.toString());
+        connect(view, &QWebEngineView::urlChanged, this,
+    [this, tabwidget, star, view, linedit, updateUrlBarStyle](const QUrl &u) {
+    if (tabwidget->currentWidget() != view)
+        return;
 
-            if (m_db.bookmarkExists(linedit->text())) {
-                star->setText("🌟");
-            } else {
-                star->setText("⭐");
-            }
-        });
+        linedit->setText(u.toString());
+        m_db.addlasturl(view->title(), u.path());
+        m_db.addurl(view->title(), u.path());
+        updateUrlBarStyle(u);
+        star->setText(m_db.bookmarkExists(u.toString()) ? "🌟" : "⭐");
+    });
 
         connect(view, &QWebEngineView::loadFinished, this, [this, view](bool ok) {
             if (!ok) return;
@@ -468,7 +489,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             }
         });
 
-        const int index = tabwidget->addTab(view, "New Tab");
+        const int index = tabwidget->addTab(view, "Loading...");
         tabwidget->setCurrentIndex(index);
         if (!url.isEmpty())
             view->setUrl(url);
@@ -515,6 +536,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     connect(tabwidget, &QTabWidget::tabCloseRequested, this, [this, addNewTab, tabwidget](int index) {
         QWidget *w = tabwidget->widget(index);
+        if (auto *v = qobject_cast<QWebEngineView *>(w))
+        m_db.deletelasttab(v->url().toString());
         tabwidget->removeTab(index);
         w->deleteLater();
         disableclosestate = m_db.loaddisableclosestate();
@@ -586,8 +609,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         currenthotkeyurl = text2;
     });
 
-    connect(menu, &QToolButton::clicked, this,
-            [this, tabwidget, linedit, closesettings, deletehistory, searchengine, saveSettings, invertlayoutbutton, resetallcookies, disableclosebutton, closebookmarks, hotkeyurledit, settingsBar, historyScroll]() {
+    connect(menu, &QToolButton::clicked, this, [this, tabwidget, linedit, visitmeongithub, savehistorybutton, closesettings, deletehistory, searchengine, saveSettings, invertlayoutbutton, resetallcookies, disableclosebutton, closebookmarks, hotkeyurledit, settingsBar, historyScroll]() {
+        visitmeongithub->show();
+        savehistorybutton->show();
         deletehistory->show();
         tabwidget->hide();
         linedit->hide();
@@ -604,7 +628,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         refreshHistory();
     });
 
-    connect(bookmarkbutton, &QToolButton::clicked, this, [this, tabwidget, deletehistory, invertlayoutbutton, closebookmarks, disableclosebutton, saveSettings, resetallcookies, linedit, closesettings, settingsBar, bookmarkContent, bookmarkscroll]() {
+    connect(bookmarkbutton, &QToolButton::clicked, this, [this, tabwidget, savehistorybutton, visitmeongithub, deletehistory, invertlayoutbutton, closebookmarks, disableclosebutton, saveSettings, resetallcookies, linedit, closesettings, settingsBar, bookmarkContent, bookmarkscroll]() {
+        visitmeongithub->hide();
+        savehistorybutton->hide();
         tabwidget->hide();
         deletehistory->hide();
         linedit->hide();

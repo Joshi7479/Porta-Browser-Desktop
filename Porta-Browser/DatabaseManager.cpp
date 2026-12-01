@@ -95,6 +95,14 @@ bool DatabaseManager::createTables()
         return false;
                 }
 
+    if (!q.exec("CREATE TABLE IF NOT EXISTS lasttabs ("
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "name TEXT NOT NULL, "
+                "url TEXT NOT NULL)")) {
+        qWarning() << q.lastError().text();
+        return false;
+                }
+
     return true;
 }
 
@@ -114,6 +122,24 @@ bool DatabaseManager::addurl(const QString &name, const QString &url)
     }
     return true;
 }
+
+bool DatabaseManager::addlasturl(const QString &name, const QString &url)
+{
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+    if (!db.isOpen()) return false;
+
+    QSqlQuery q(db);
+    q.prepare("INSERT INTO lasttabs (name, url) VALUES (:name, :url)");
+    q.bindValue(":name", name);
+    q.bindValue(":url", url);
+
+    if (!q.exec()) {
+        qWarning() << q.lastError().text();
+        return false;
+    }
+    return true;
+}
+
 bool DatabaseManager::addbookmark(const QString &name, const QString &url)
 {
     QSqlDatabase db = QSqlDatabase::database(m_connectionName);
@@ -307,6 +333,20 @@ void DatabaseManager::printHistory()
     }
 }
 
+void DatabaseManager::loadlasttabs()
+{
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+    if (!db.isOpen()) return;
+
+    QSqlQuery q(db);
+    q.exec("SELECT id, name, url FROM lasttabs");
+    while (q.next()) {
+        qDebug() << q.value(0).toInt()
+                 << q.value(1).toString()
+                 << q.value(2).toString();
+    }
+}
+
 QList<HistoryEntry> DatabaseManager::loadhistory()
 {
     QList<HistoryEntry> result;
@@ -339,6 +379,35 @@ bool DatabaseManager::deletehistory(int id)
     q.prepare("DELETE FROM history WHERE id = :id");
     q.bindValue(":id", id);
 
+    if (!q.exec()) {
+        qWarning() << q.lastError().text();
+        return false;
+    }
+    return true;
+}
+
+bool DatabaseManager::deletelasttab(QString url)
+{
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+    if (!db.isOpen()) return false;
+
+    QSqlQuery q(db);
+    q.prepare("DELETE FROM lasttabs WHERE url = :url");
+    q.bindValue(":url", url);
+
+    if (!q.exec()) {
+        qWarning() << q.lastError().text();
+        return false;
+    }
+    return true;
+}
+
+bool DatabaseManager::deletealllasttabs() {
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+    if (!db.isOpen()) return false;
+
+    QSqlQuery q(db);
+    q.prepare("DELETE FROM lasttabs");
     if (!q.exec()) {
         qWarning() << q.lastError().text();
         return false;
