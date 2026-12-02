@@ -1,7 +1,6 @@
 #include "MainWindow.h"
 
 #include <QApplication>
-#include <QtQuick>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QLineEdit>
@@ -11,14 +10,12 @@
 #include <QUrl>
 #include <QToolButton>
 #include "DatabaseManager.h"
-#include <QDir>
 #include <QStandardPaths>
 #include <QShortcut>
 #include <QKeySequence>
 #include <QWebEngineProfile>
 #include <QWebEnginePage>
 #include <QDebug>
-#include <QFileInfo>
 #include <QWebEngineDownloadRequest>
 #include <QFileDialog>
 #include <QScrollArea>
@@ -79,7 +76,7 @@ namespace {
             settings()->setAttribute(QWebEngineSettings::JavascriptCanPaste, true);
 
             connect(this, &QWebEnginePage::permissionRequested, this,
-                    [](QWebEnginePermission p) {
+                    [](const QWebEnginePermission &p) {
                 if (p.permissionType() == QWebEnginePermission::PermissionType::ClipboardReadWrite)
                     p.grant();
             });
@@ -143,6 +140,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *bookmarkbutton = new QToolButton(tabwidget);
     auto *disableclosebutton = new QCheckBox("Keep browser open when closing last tab", central);
     auto *invertlayoutbutton = new QCheckBox("Flip tab bar controls", central);
+    auto *disabletabrestoring = new QCheckBox("Disable tab restoring", central);
     auto *resetallcookies = new QToolButton(central);
     auto *hotkeyurledit = new QLineEdit(central);
     auto *hotkeybutton = new QToolButton(central);
@@ -211,6 +209,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     settingsBarLayout->setSpacing(2);
     settingsBarLayout->addStretch();
     settingsBarLayout->addWidget(savehistorybutton);
+    settingsBarLayout->addWidget(disabletabrestoring);
     settingsBarLayout->addWidget(invertlayoutbutton);
     settingsBarLayout->addWidget(disableclosebutton);
     settingsBarLayout->addWidget(deletehistory);
@@ -258,8 +257,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     savehistorybutton->setChecked(currentsavehistorystate);
     invertlayout = m_db.loadinvertlayoutstate();
     invertlayoutbutton->setChecked(invertlayout);
+    disabletabrestoringstate = m_db.loaddisablerestorestate();
+    disabletabrestoring->setChecked(disabletabrestoringstate);
     disableclosestate = m_db.loaddisableclosestate();
     disableclosebutton->setChecked(disableclosestate);
+
     tabwidget->setCornerWidget(nullptr, Qt::TopLeftCorner);
     tabwidget->setCornerWidget(nullptr, Qt::TopRightCorner);
 
@@ -385,6 +387,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         invertlayout = checked;
     });
 
+    connect(disabletabrestoring, &QCheckBox::clicked, this, [this](bool checked) {
+        m_db.savedisablerestorestate(checked);
+        disabletabrestoringstate = checked;
+    });
+
     connect(savehistorybutton, &QCheckBox::clicked, this, [this](bool checked) {
         m_db.savesavehistorystate(checked);
         currentsavehistorystate = checked;
@@ -449,13 +456,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         });
 
         connect(view, &QWebEngineView::urlChanged, this,
-    [this, tabwidget, star, view, linedit, updateUrlBarStyle](const QUrl &u) {
-    if (tabwidget->currentWidget() != view)
-        return;
+        [this, tabwidget, star, view, linedit, updateUrlBarStyle](const QUrl &u) {
+        if (tabwidget->currentWidget() != view)
+            return;
 
         linedit->setText(u.toString());
-        m_db.addlasturl(view->title(), u.path());
-        m_db.addurl(view->title(), u.path());
         updateUrlBarStyle(u);
         star->setText(m_db.bookmarkExists(u.toString()) ? "🌟" : "⭐");
     });
@@ -537,7 +542,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(tabwidget, &QTabWidget::tabCloseRequested, this, [this, addNewTab, tabwidget](int index) {
         QWidget *w = tabwidget->widget(index);
         if (auto *v = qobject_cast<QWebEngineView *>(w))
-        m_db.deletelasttab(v->url().toString());
         tabwidget->removeTab(index);
         w->deleteLater();
         disableclosestate = m_db.loaddisableclosestate();
@@ -609,7 +613,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         currenthotkeyurl = text2;
     });
 
-    connect(menu, &QToolButton::clicked, this, [this, tabwidget, linedit, visitmeongithub, savehistorybutton, closesettings, deletehistory, searchengine, saveSettings, invertlayoutbutton, resetallcookies, disableclosebutton, closebookmarks, hotkeyurledit, settingsBar, historyScroll]() {
+    connect(menu, &QToolButton::clicked, this, [this, tabwidget, disabletabrestoring, linedit, visitmeongithub, savehistorybutton, closesettings, deletehistory, searchengine, saveSettings, invertlayoutbutton, resetallcookies, disableclosebutton, closebookmarks, hotkeyurledit, settingsBar, historyScroll]() {
         visitmeongithub->show();
         savehistorybutton->show();
         deletehistory->show();
@@ -625,10 +629,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         historyScroll->show();
         hotkeyurledit->show();
         invertlayoutbutton->show();
+        disabletabrestoring->show();
         refreshHistory();
     });
 
-    connect(bookmarkbutton, &QToolButton::clicked, this, [this, tabwidget, savehistorybutton, visitmeongithub, deletehistory, invertlayoutbutton, closebookmarks, disableclosebutton, saveSettings, resetallcookies, linedit, closesettings, settingsBar, bookmarkContent, bookmarkscroll]() {
+    connect(bookmarkbutton, &QToolButton::clicked, this, [this, disabletabrestoring, tabwidget, savehistorybutton, visitmeongithub, deletehistory, invertlayoutbutton, closebookmarks, disableclosebutton, saveSettings, resetallcookies, linedit, closesettings, settingsBar, bookmarkContent, bookmarkscroll]() {
         visitmeongithub->hide();
         savehistorybutton->hide();
         tabwidget->hide();
@@ -644,6 +649,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         saveSettings->hide();
         refreshBookmarks();
         closebookmarks->show();
+        disabletabrestoring->hide();
     });
 
     connect(deletehistory, &QToolButton::clicked, this, [this]() {
@@ -755,8 +761,20 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         (*addNewTab)(QUrl(currentsearchengine));
     });
 
-    (*addNewTab)(QUrl(currentsearchengine));
+    if (entries.isEmpty() || disabletabrestoringstate == true) {
+        (*addNewTab)(QUrl(currentsearchengine));
+    } else {
+        for (const LastTabs &t : entries) {
+            (*addNewTab)(QUrl(t.url));
+        }
+    }
 }
+
+MainWindow::~MainWindow()
+{
+    delete centralWidget();
+}
+
 
 bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
     if (event->type() == QEvent::MouseButtonRelease) {
@@ -766,6 +784,23 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
         }
     }
     return QMainWindow::eventFilter(obj, event);
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    m_db.deletealllasttabs();
+
+    if (auto *tabs = findChild<QTabWidget *>()) {
+        for (int i = 0; i < tabs->count(); ++i) {
+            auto *v = qobject_cast<QWebEngineView *>(tabs->widget(i));
+            if (!v) continue;
+            const QString url = v->url().toString();
+            if (url.isEmpty() || url == "about:blank") continue;
+            m_db.addlasturl(v->title(), url);
+        }
+    }
+
+    QMainWindow::closeEvent(event);
 }
 
 void MainWindow::refreshHistory()

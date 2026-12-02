@@ -66,6 +66,13 @@ bool DatabaseManager::createTables()
         return false;
         }
 
+    if (!q.exec("CREATE TABLE IF NOT EXISTS disabletabrestoring ("
+        "id INTEGER PRIMARY KEY CHECK (id = 1), "
+        "disabletabrestoring BOOLEAN NOT NULL DEFAULT 0)")) {
+        qWarning() << q.lastError().text();
+        return false;
+        }
+
     if (!q.exec("CREATE TABLE IF NOT EXISTS savehistory ("
         "id INTEGER PRIMARY KEY CHECK (id = 1), "
         "savehistory BOOLEAN NOT NULL DEFAULT 1)")) {
@@ -286,6 +293,39 @@ bool DatabaseManager::loadinvertlayoutstate()
     return q.next() ? q.value(0).toBool() : false;
 }
 
+bool DatabaseManager::savedisablerestorestate(const bool &disableclosestate)
+{
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+    if (!db.isOpen()) return false;
+
+    QSqlQuery q(db);
+    q.prepare("INSERT INTO disabletabrestoring (id, disabletabrestoring) "
+          "VALUES (1, :disabletabrestoring) "
+          "ON CONFLICT(id) DO UPDATE SET disabletabrestoring = excluded.disabletabrestoring");
+    q.bindValue(":disabletabrestoring", disableclosestate);
+
+    if (!q.exec()) {
+        qWarning() << q.lastError().text();
+        return false;
+    }
+    return true;
+}
+
+bool DatabaseManager::loaddisablerestorestate()
+{
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+    if (!db.isOpen())
+        return false;
+
+    QSqlQuery q(db);
+    if (!q.exec("SELECT disabletabrestoring FROM disabletabrestoring WHERE id = 1")) {
+        qWarning() << q.lastError().text();
+        return false;
+    }
+
+    return q.next() ? q.value(0).toBool() : false;
+}
+
 bool DatabaseManager::savesavehistorystate(const bool &savehistory)
 {
     QSqlDatabase db = QSqlDatabase::database(m_connectionName);
@@ -333,18 +373,25 @@ void DatabaseManager::printHistory()
     }
 }
 
-void DatabaseManager::loadlasttabs()
+QList<LastTabs> DatabaseManager::loadlasttabs()
 {
+    QList<LastTabs> result;
+
     QSqlDatabase db = QSqlDatabase::database(m_connectionName);
-    if (!db.isOpen()) return;
+    if (!db.isOpen()) return result;
 
     QSqlQuery q(db);
-    q.exec("SELECT id, name, url FROM lasttabs");
-    while (q.next()) {
-        qDebug() << q.value(0).toInt()
-                 << q.value(1).toString()
-                 << q.value(2).toString();
+    if (!q.exec("SELECT id, name, url FROM lasttabs")) {
+        qWarning() << "loadlasttabs failed:" << q.lastError().text();
+        return result;
     }
+
+    while (q.next()) {
+        result.append({ q.value(0).toInt(),
+                        q.value(1).toString(),
+                        q.value(2).toString() });
+    }
+    return result;
 }
 
 QList<HistoryEntry> DatabaseManager::loadhistory()

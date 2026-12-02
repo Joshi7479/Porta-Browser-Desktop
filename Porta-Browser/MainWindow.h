@@ -8,6 +8,7 @@
 #include <QWebEngineProfile>
 #include <QMainWindow>
 #include <QEvent>
+#include <QCloseEvent>
 
 #include "DatabaseManager.h"
 
@@ -15,9 +16,11 @@ class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
     explicit MainWindow(QWidget *parent = nullptr);
+    ~MainWindow() override;
 
 protected:
     bool eventFilter(QObject *obj, QEvent *event) override;
+    void closeEvent(QCloseEvent *event) override;
 
 private:
     void refreshHistory();
@@ -30,6 +33,7 @@ private:
     QString currenthotkeyurl = currentsearchengine;
     bool disableclose = false;
     bool disableclosestate = false;
+    bool disabletabrestoringstate = false;
     bool invertlayout = false;
     bool invertlayoutstate = false;
     bool m_wasMaximized = false;

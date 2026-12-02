@@ -16,6 +16,12 @@ struct bookmarks {
     QString url;
 };
 
+struct LastTabs {
+    int id;
+    QString name;
+    QString url;
+};
+
 class DatabaseManager
 {
 public:
@@ -40,11 +46,13 @@ public:
     QString loadhotkey();
     bool saveinvertlayoutstate(const bool &saveinvertlayoutstate);
     bool loadinvertlayoutstate();
+    bool savedisablerestorestate(const bool &disablerestorestate);
+    bool loaddisablerestorestate();
     bool deleteallhistory();
     bool savesavehistorystate(const bool &saveinvertlayoutstate);
     bool loadsavehistorystate();
     bool addlasturl(const QString &name, const QString &url);
-    void loadlasttabs();
+    QList<LastTabs> loadlasttabs();
     bool deletealllasttabs();
     bool deletelasttab(QString url);
 
