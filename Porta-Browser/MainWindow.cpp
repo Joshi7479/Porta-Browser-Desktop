@@ -29,6 +29,8 @@
 #include <QWebEnginePermission>
 #include <QWebEngineFullScreenRequest>
 #include <QTabBar>
+#include "adblocker.h"
+#include "filterlists.h"
 #include <QProgressBar>
 
 
@@ -96,17 +98,31 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     QDir().mkpath(dir);
-    m_profile = new QWebEngineProfile("MeinBrowser", this);
+    m_profile = new QWebEngineProfile("PortaBrowser", this);
     m_profile->setPersistentStoragePath(dir + "/webdata");
     m_profile->setCachePath(dir + "/cache");
     m_profile->setPersistentCookiesPolicy(QWebEngineProfile::ForcePersistentCookies);
-
     if (!m_db.open(dir + "/browser.db") || !m_db.createTables()) {
         qWarning() << "Internal service: m_db.open or createTables failed!";
     } else {
         currentsearchengine = m_db.loadsearchengine();
         currenthotkeyurl = m_db.loadhotkey();
     }
+    curreentadblockerstate = m_db.loadadblockstate();
+    if (curreentadblockerstate) {
+        auto *blocker = new AdBlocker(m_profile);
+        blocker->loadList(dir + "/easylist.txt");
+        blocker->loadList(dir + "/easyprivacy.txt");
+        blocker->install(m_profile);
+        updateFilterLists(dir, this);
+        qWarning() << "Adblocker aktiv";
+    } else {
+        qWarning() << "Adblocker nicht aktiv";
+    }
+
+    m_profile->settings()->setAttribute(QWebEngineSettings::HyperlinkAuditingEnabled, false);
+    m_profile->settings()->setAttribute(QWebEngineSettings::WebRTCPublicInterfacesOnly, true);
+
 
     if (currentsearchengine.isEmpty()) {
         currentsearchengine = "https://search.brave.com";
@@ -149,6 +165,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *deletehistory = new QToolButton(central);
     auto *visitmeongithub = new QToolButton(central);
     auto *savehistorybutton = new QCheckBox("Enable History" ,central);
+    auto *enableadblockerbutton = new QCheckBox("Enable Adblocker (Restart needed!)" ,central);
+    auto *restartnow = new QToolButton(central);
     QShortcut *newtabshortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_T), this);
     QShortcut *hotkeyshortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_H), this);
     QShortcut *reloadshortcut = new QShortcut(QKeySequence(Qt::Key_F5), this);
@@ -171,6 +189,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     rightlayout->addWidget(goforward);
     rightlayout->addWidget(menu);
 
+    leftlayout->addWidget(restartnow);
+    restartnow->hide();
     leftlayout->addWidget(closeall);
     leftlayout->addWidget(newtab);
     leftlayout->setContentsMargins(0, 0, 0, 0);
@@ -190,6 +210,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     goback->setText("<");
     reload->setText("⟳");
     goforward->setText(">");
+    restartnow->setText("Restart now");
     deletehistory->setText("Delete the history");
     resetallcookies->setText("Delete all cookies");
     hotkeyurledit->setPlaceholderText("Set hotkey URL || Leave blank to disable");
@@ -208,14 +229,15 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     settingsBarLayout->setContentsMargins(0, 0, 0, 0);
     settingsBarLayout->setSpacing(2);
     settingsBarLayout->addStretch();
+    settingsBarLayout->addWidget(enableadblockerbutton);
     settingsBarLayout->addWidget(savehistorybutton);
     settingsBarLayout->addWidget(disabletabrestoring);
     settingsBarLayout->addWidget(invertlayoutbutton);
     settingsBarLayout->addWidget(disableclosebutton);
     settingsBarLayout->addWidget(deletehistory);
     settingsBarLayout->addWidget(resetallcookies);
-    settingsBarLayout->addWidget(saveSettings);
     settingsBarLayout->addWidget(visitmeongithub);
+    settingsBarLayout->addWidget(saveSettings);
     settingsBarLayout->addWidget(closebookmarks);
     settingsBarLayout->addWidget(closesettings);
     auto *historyScroll = new QScrollArea(central);
@@ -253,6 +275,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     } else {
         hotkeyurledit->setText(currenthotkeyurl);
     }
+    curreentadblockerstate = m_db.loadadblockstate();
+    enableadblockerbutton->setChecked(curreentadblockerstate);
     currentsavehistorystate = m_db.loadsavehistorystate();
     savehistorybutton->setChecked(currentsavehistorystate);
     invertlayout = m_db.loadinvertlayoutstate();
@@ -395,6 +419,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(savehistorybutton, &QCheckBox::clicked, this, [this](bool checked) {
         m_db.savesavehistorystate(checked);
         currentsavehistorystate = checked;
+    });
+
+    connect(enableadblockerbutton, &QCheckBox::clicked, this, [this](bool checked) {
+        m_db.saveadblockstate(checked);
+        curreentadblockerstate = checked;
     });
 
     connect(resetallcookies, &QToolButton::clicked, this, [this]() {
@@ -613,11 +642,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         currenthotkeyurl = text2;
     });
 
-    connect(menu, &QToolButton::clicked, this, [this, tabwidget, disabletabrestoring, linedit, visitmeongithub, savehistorybutton, closesettings, deletehistory, searchengine, saveSettings, invertlayoutbutton, resetallcookies, disableclosebutton, closebookmarks, hotkeyurledit, settingsBar, historyScroll]() {
+    connect(menu, &QToolButton::clicked, this, [this, tabwidget, restartnow, leftlayout, enableadblockerbutton, disabletabrestoring, linedit, visitmeongithub, savehistorybutton, closesettings, deletehistory, searchengine, saveSettings, invertlayoutbutton, resetallcookies, disableclosebutton, closebookmarks, hotkeyurledit, settingsBar, historyScroll]() {
+        restartnow->show();
         visitmeongithub->show();
         savehistorybutton->show();
+        enableadblockerbutton->show();
         deletehistory->show();
-        tabwidget->hide();
+        //tabwidget->hide();
         linedit->hide();
         closesettings->show();
         settingsBar->show();
@@ -633,9 +664,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         refreshHistory();
     });
 
-    connect(bookmarkbutton, &QToolButton::clicked, this, [this, disabletabrestoring, tabwidget, savehistorybutton, visitmeongithub, deletehistory, invertlayoutbutton, closebookmarks, disableclosebutton, saveSettings, resetallcookies, linedit, closesettings, settingsBar, bookmarkContent, bookmarkscroll]() {
+    connect(bookmarkbutton, &QToolButton::clicked, this, [this, disabletabrestoring, restartnow, enableadblockerbutton, tabwidget, savehistorybutton, visitmeongithub, deletehistory, invertlayoutbutton, closebookmarks, disableclosebutton, saveSettings, resetallcookies, linedit, closesettings, settingsBar, bookmarkContent, bookmarkscroll]() {
         visitmeongithub->hide();
+        restartnow->hide();
         savehistorybutton->hide();
+        enableadblockerbutton->hide();
         tabwidget->hide();
         deletehistory->hide();
         linedit->hide();
@@ -670,60 +703,62 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     });
 
     connect(closesettings, &QToolButton::clicked, this,
-            [this, searchengine, hotkeybutton, closesettings, rightcorner, leftcorner, tabwidget, linedit, hotkeyurledit, settingsBar, bookmarkscroll, historyScroll]() {
-        searchengine->hide();
-        closesettings->hide();
-        historyScroll->hide();
-        settingsBar->hide();
-        tabwidget->show();
-        linedit->show();
-        hotkeyurledit->hide();
-        bookmarkscroll->hide();
-        if (currenthotkeyurl == "empty") {
-            hotkeybutton->hide();
-        } else {
-            hotkeybutton->show();
-        }
+            [this, searchengine, restartnow, hotkeybutton, closesettings, rightcorner, leftcorner, tabwidget, linedit, hotkeyurledit, settingsBar, bookmarkscroll, historyScroll]() {
 
-        tabwidget->setCornerWidget(nullptr, Qt::TopLeftCorner);
-        tabwidget->setCornerWidget(nullptr, Qt::TopRightCorner);
+                searchengine->hide();
+                restartnow->hide();
+                closesettings->hide();
+                historyScroll->hide();
+                settingsBar->hide();
+                tabwidget->show();
+                linedit->show();
+                hotkeyurledit->hide();
+                bookmarkscroll->hide();
+                if (currenthotkeyurl == "empty") {
+                    hotkeybutton->hide();
+                } else {
+                    hotkeybutton->show();
+                }
 
-        if (invertlayout) {
-            tabwidget->setCornerWidget(rightcorner, Qt::TopLeftCorner);
-            tabwidget->setCornerWidget(leftcorner,  Qt::TopRightCorner);
-        } else {
-            tabwidget->setCornerWidget(rightcorner, Qt::TopRightCorner);
-            tabwidget->setCornerWidget(leftcorner,  Qt::TopLeftCorner);
-            }
-        rightcorner->show();
-        leftcorner->show();
+                tabwidget->setCornerWidget(nullptr, Qt::TopLeftCorner);
+                tabwidget->setCornerWidget(nullptr, Qt::TopRightCorner);
 
-        text = searchengine->text().trimmed();
-        if (text.isEmpty()) return;
-        if (text.contains("http://")) {
-            m_db.savesearchengine(text);
-        } else if (text.contains("https://")) {
-            m_db.savesearchengine(text);
-        } else {
-            m_db.savesearchengine("https://" + text);
-            text = "https://" + text;
-        }
+                if (invertlayout) {
+                    tabwidget->setCornerWidget(rightcorner, Qt::TopLeftCorner);
+                    tabwidget->setCornerWidget(leftcorner,  Qt::TopRightCorner);
+                } else {
+                    tabwidget->setCornerWidget(rightcorner, Qt::TopRightCorner);
+                    tabwidget->setCornerWidget(leftcorner,  Qt::TopLeftCorner);
+                }
+                rightcorner->show();
+                leftcorner->show();
 
-        currentsearchengine = text;
+                text = searchengine->text().trimmed();
+                if (text.isEmpty()) return;
+                if (text.contains("http://")) {
+                    m_db.savesearchengine(text);
+                        } else if (text.contains("https://")) {
+                    m_db.savesearchengine(text);
+                    } else {
+                        m_db.savesearchengine("https://" + text);
+                        text = "https://" + text;
+                    }
+
+                currentsearchengine = text;
 
 
-        text2 = hotkeyurledit->text().trimmed();
-        if (text2.isEmpty()) return;
-        if (text2.contains("http://")) {
-            m_db.savehotkey(text2);
-        } else if (text2.contains("https://")) {
-            m_db.savehotkey(text2);
-        } else {
-            m_db.savehotkey("https://" + text2);
-            currenthotkeyurl = text2;
-        }
+                text2 = hotkeyurledit->text().trimmed();
+                if (text2.isEmpty()) return;
+                if (text2.contains("http://")) {
+                    m_db.savehotkey(text2);
+                } else if (text2.contains("https://")) {
+                    m_db.savehotkey(text2);
+                } else {
+                    m_db.savehotkey("https://" + text2);
+                    currenthotkeyurl = text2;
+                }
 
-        currenthotkeyurl = text2;
+                currenthotkeyurl = text2;
     });
 
     connect(visitmeongithub, &QToolButton::clicked, this,

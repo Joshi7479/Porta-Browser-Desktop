@@ -51,6 +51,8 @@ public:
     bool deleteallhistory();
     bool savesavehistorystate(const bool &saveinvertlayoutstate);
     bool loadsavehistorystate();
+    bool saveadblockstate(const bool &adblockstate);
+    bool loadadblockstate();
     bool addlasturl(const QString &name, const QString &url);
     QList<LastTabs> loadlasttabs();
     bool deletealllasttabs();

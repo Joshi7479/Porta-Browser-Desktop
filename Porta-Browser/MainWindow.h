@@ -39,6 +39,7 @@ private:
     bool m_wasMaximized = false;
     bool savehistory = true;
     bool currentsavehistorystate = true;
+    bool curreentadblockerstate = true;
 
     QVBoxLayout *m_historyLayout = nullptr;
     QVBoxLayout *m_bookmarkLayout = nullptr;

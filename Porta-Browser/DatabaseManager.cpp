@@ -80,6 +80,13 @@ bool DatabaseManager::createTables()
         return false;
         }
 
+    if (!q.exec("CREATE TABLE IF NOT EXISTS adblocker ("
+        "id INTEGER PRIMARY KEY CHECK (id = 1), "
+        "adblocker BOOLEAN NOT NULL DEFAULT 1)")) {
+        qWarning() << q.lastError().text();
+        return false;
+        }
+
     if (!q.exec("CREATE TABLE IF NOT EXISTS searchengine ("
                 "id INTEGER PRIMARY KEY CHECK (id = 1), "
                 "searchengineurl TEXT NOT NULL)")) {
@@ -352,6 +359,39 @@ bool DatabaseManager::loadsavehistorystate()
 
     QSqlQuery q(db);
     if (!q.exec("SELECT savehistory FROM savehistory WHERE id = 1")) {
+        qWarning() << q.lastError().text();
+        return false;
+    }
+
+    return q.next() ? q.value(0).toBool() : true;
+}
+
+bool DatabaseManager::saveadblockstate(const bool &adblocker)
+{
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+    if (!db.isOpen()) return false;
+
+    QSqlQuery q(db);
+    q.prepare("INSERT INTO adblocker (id, adblocker) "
+          "VALUES (1, :adblocker) "
+          "ON CONFLICT(id) DO UPDATE SET adblocker = excluded.adblocker");
+    q.bindValue(":adblocker", adblocker);
+
+    if (!q.exec()) {
+        qWarning() << q.lastError().text();
+        return false;
+    }
+    return true;
+}
+
+bool DatabaseManager::loadadblockstate()
+{
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+    if (!db.isOpen())
+        return false;
+
+    QSqlQuery q(db);
+    if (!q.exec("SELECT adblocker FROM adblocker WHERE id = 1")) {
         qWarning() << q.lastError().text();
         return false;
     }
