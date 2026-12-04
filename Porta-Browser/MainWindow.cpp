@@ -2,6 +2,7 @@
 
 #include <QApplication>
 #include <QTimer>
+#include <QProcess>
 #include <QVBoxLayout>
 #include <QLineEdit>
 #include <QWebEngineView>
@@ -32,6 +33,7 @@
 #include "adblocker.h"
 #include "filterlists.h"
 #include <QProgressBar>
+#include <QLabel>
 
 
 namespace {
@@ -134,12 +136,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     const QList<LastTabs> entries = m_db.loadlasttabs();
 
+    bool oldadblockstate = m_db.loadadblockstate();
+
     auto *central = new QWidget(this);
     auto *progress = new QProgressBar(central);
     auto *layout = new QVBoxLayout(central);
     auto *searchengine = new QLineEdit(central);
     auto *closesettings = new QToolButton(central);
-    auto *saveSettings = new QToolButton(central);
     auto *linedit = new QLineEdit(central);
     auto *tabwidget = new QTabWidget(central);
     auto *newtab = new QToolButton(tabwidget);
@@ -154,7 +157,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *leftlayout = new QHBoxLayout(leftcorner);
     auto *star = new QToolButton(tabwidget);
     auto *bookmarkbutton = new QToolButton(tabwidget);
-    auto *disableclosebutton = new QCheckBox("Keep browser open when closing last tab", central);
+    auto *disableclosebutton = new QCheckBox("Keep open when closing last tab", central);
     auto *invertlayoutbutton = new QCheckBox("Flip tab bar controls", central);
     auto *disabletabrestoring = new QCheckBox("Disable tab restoring", central);
     auto *resetallcookies = new QToolButton(central);
@@ -165,11 +168,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *deletehistory = new QToolButton(central);
     auto *visitmeongithub = new QToolButton(central);
     auto *savehistorybutton = new QCheckBox("Enable History" ,central);
-    auto *enableadblockerbutton = new QCheckBox("Enable Adblocker (Restart needed!)" ,central);
+    auto *enableadblockerbutton = new QCheckBox("Enable Adblocker" ,central);
     auto *restartnow = new QToolButton(central);
+    auto *versionview = new QLabel("V0.2", central);
     QShortcut *newtabshortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_T), this);
     QShortcut *hotkeyshortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_H), this);
     QShortcut *reloadshortcut = new QShortcut(QKeySequence(Qt::Key_F5), this);
+    QShortcut *closetab = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_W), this);
 
     progress->setRange(0, 100);
     progress->setTextVisible(false);
@@ -189,14 +194,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     rightlayout->addWidget(goforward);
     rightlayout->addWidget(menu);
 
-    leftlayout->addWidget(restartnow);
-    restartnow->hide();
     leftlayout->addWidget(closeall);
     leftlayout->addWidget(newtab);
     leftlayout->setContentsMargins(0, 0, 0, 0);
     leftlayout->setSpacing(2);
 
-    visitmeongithub->setText("Visit me on Github");
+    visitmeongithub->setText("Check for Updates");
     bookmarkbutton->setText("📚");
     mutesound->setText("🔊");
     hotkeybutton->setText("⌘");
@@ -204,13 +207,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     menu->setText("≡");
     closesettings->setText("X");
     closebookmarks->setText("X");
-    saveSettings->setText("💾");
     closeall->setText("X");
     newtab->setText("+");
     goback->setText("<");
     reload->setText("⟳");
     goforward->setText(">");
-    restartnow->setText("Restart now");
+    restartnow->setText("Restart now to apply");
     deletehistory->setText("Delete the history");
     resetallcookies->setText("Delete all cookies");
     hotkeyurledit->setPlaceholderText("Set hotkey URL || Leave blank to disable");
@@ -229,6 +231,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     settingsBarLayout->setContentsMargins(0, 0, 0, 0);
     settingsBarLayout->setSpacing(2);
     settingsBarLayout->addStretch();
+    settingsBarLayout->addWidget(versionview);
+    settingsBarLayout->addWidget(searchengine);
     settingsBarLayout->addWidget(enableadblockerbutton);
     settingsBarLayout->addWidget(savehistorybutton);
     settingsBarLayout->addWidget(disabletabrestoring);
@@ -237,9 +241,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     settingsBarLayout->addWidget(deletehistory);
     settingsBarLayout->addWidget(resetallcookies);
     settingsBarLayout->addWidget(visitmeongithub);
-    settingsBarLayout->addWidget(saveSettings);
     settingsBarLayout->addWidget(closebookmarks);
     settingsBarLayout->addWidget(closesettings);
+    settingsBarLayout->addWidget(restartnow);
+    restartnow->setStyleSheet(
+        "QToolButton {"
+            "background-color: #F00000;"
+            "color: #FFFFFF"
+            "}");
     auto *historyScroll = new QScrollArea(central);
     historyScroll->setWidgetResizable(true);
     auto *historyContent = new QWidget;
@@ -270,6 +279,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     searchengine->hide();
     hotkeyurledit->hide();
     historyScroll->hide();
+    restartnow->hide();
     if (currenthotkeyurl == "empty") {
         hotkeybutton->hide();
     } else {
@@ -421,7 +431,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         currentsavehistorystate = checked;
     });
 
-    connect(enableadblockerbutton, &QCheckBox::clicked, this, [this](bool checked) {
+    connect(enableadblockerbutton, &QCheckBox::clicked, this, [this, restartnow, oldadblockstate](bool checked) {
+        if (oldadblockstate != checked) {
+            restartnow->show();
+        } else {
+            restartnow->hide();
+        }
         m_db.saveadblockstate(checked);
         curreentadblockerstate = checked;
     });
@@ -582,6 +597,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     });
 
+    connect(closetab, &QShortcut::activated, this, [tabwidget]() {
+        if (!tabwidget->isVisible()) return;
+        const int i = tabwidget->currentIndex();
+        if (i != -1)
+            emit tabwidget->tabCloseRequested(i);
+    });
+
     connect(mutesound, &QPushButton::clicked, this, [this, mutesound, tabwidget]() {
         auto *currentview = qobject_cast<QWebEngineView *>(tabwidget->currentWidget());
         if (currentview && currentview->page()) {
@@ -615,45 +637,16 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         }
     });
 
-    connect(saveSettings, &QToolButton::clicked, this, [this, searchengine, hotkeyurledit]() {
-        text = searchengine->text().trimmed();
-        if (text.isEmpty()) return;
-        if (text.contains("http://")) {
-            m_db.savesearchengine(text);
-        } else if (text.contains("https://")) {
-            m_db.savesearchengine(text);
-        } else {
-            m_db.savesearchengine("https://" + text);
-            text = "https://" + text;
-        }
-
-        currentsearchengine = text;
-        text2 = hotkeyurledit->text().trimmed();
-        if (text2.isEmpty()) return;
-        if (text2.contains("http://")) {
-            m_db.savehotkey(text2);
-        } else if (text2.contains("https://")) {
-            m_db.savehotkey(text2);
-        } else {
-            m_db.savehotkey("https://" + text2);
-            currenthotkeyurl = text2;
-        }
-
-        currenthotkeyurl = text2;
-    });
-
-    connect(menu, &QToolButton::clicked, this, [this, tabwidget, restartnow, leftlayout, enableadblockerbutton, disabletabrestoring, linedit, visitmeongithub, savehistorybutton, closesettings, deletehistory, searchengine, saveSettings, invertlayoutbutton, resetallcookies, disableclosebutton, closebookmarks, hotkeyurledit, settingsBar, historyScroll]() {
-        restartnow->show();
+    connect(menu, &QToolButton::clicked, this, [this, tabwidget, restartnow, leftlayout, enableadblockerbutton, disabletabrestoring, linedit, visitmeongithub, savehistorybutton, closesettings, deletehistory, searchengine, invertlayoutbutton, resetallcookies, disableclosebutton, closebookmarks, hotkeyurledit, settingsBar, historyScroll]() {
         visitmeongithub->show();
         savehistorybutton->show();
         enableadblockerbutton->show();
         deletehistory->show();
-        //tabwidget->hide();
+        tabwidget->hide();
         linedit->hide();
         closesettings->show();
         settingsBar->show();
         resetallcookies->show();
-        saveSettings->show();
         closebookmarks->hide();
         disableclosebutton->show();
         searchengine->show();
@@ -664,7 +657,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         refreshHistory();
     });
 
-    connect(bookmarkbutton, &QToolButton::clicked, this, [this, disabletabrestoring, restartnow, enableadblockerbutton, tabwidget, savehistorybutton, visitmeongithub, deletehistory, invertlayoutbutton, closebookmarks, disableclosebutton, saveSettings, resetallcookies, linedit, closesettings, settingsBar, bookmarkContent, bookmarkscroll]() {
+    connect(bookmarkbutton, &QToolButton::clicked, this, [this, disabletabrestoring, restartnow, enableadblockerbutton, tabwidget, savehistorybutton, visitmeongithub, deletehistory, invertlayoutbutton, closebookmarks, disableclosebutton, resetallcookies, linedit, closesettings, settingsBar, bookmarkContent, bookmarkscroll]() {
         visitmeongithub->hide();
         restartnow->hide();
         savehistorybutton->hide();
@@ -679,7 +672,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         disableclosebutton->hide();
         invertlayoutbutton->hide();
         bookmarkscroll->show();
-        saveSettings->hide();
         refreshBookmarks();
         closebookmarks->show();
         disabletabrestoring->hide();
@@ -689,7 +681,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         m_db.deleteallhistory();
         refreshHistory();
     });
-    connect(closebookmarks, &QToolButton::clicked, this, [this, tabwidget, closebookmarks, disableclosebutton, saveSettings, resetallcookies, linedit, closesettings, settingsBar, bookmarkContent, bookmarkscroll]() {
+    connect(closebookmarks, &QToolButton::clicked, this, [this, tabwidget, closebookmarks, disableclosebutton, resetallcookies, linedit, closesettings, settingsBar, bookmarkContent, bookmarkscroll]() {
         tabwidget->show();
         linedit->show();
         bookmarkContent->hide();
@@ -698,7 +690,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         resetallcookies->show();
         disableclosebutton->show();
         bookmarkscroll->hide();
-        saveSettings->show();
         closebookmarks->hide();
     });
 
@@ -763,7 +754,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     connect(visitmeongithub, &QToolButton::clicked, this,
         [this, closesettings, addNewTab]() {
-            (*addNewTab)(QUrl("https://github.com/Joshi7479/Porta-Browser-Desktop"));
+            (*addNewTab)(QUrl("https://github.com/Joshi7479/Porta-Browser-Desktop/releases"));
             closesettings->click();
         });
 
@@ -794,6 +785,18 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     connect(newtab, &QToolButton::clicked, this, [this, addNewTab]() {
         (*addNewTab)(QUrl(currentsearchengine));
+    });
+
+    connect(restartnow, &QPushButton::clicked, this, []() {
+            QString program = QApplication::applicationFilePath();
+            QStringList arguments = QApplication::arguments();
+
+        if (!arguments.isEmpty()) {
+            arguments.removeFirst();
+        }
+
+        QProcess::startDetached(program, arguments);
+        QApplication::quit();
     });
 
     if (entries.isEmpty() || disabletabrestoringstate == true) {
