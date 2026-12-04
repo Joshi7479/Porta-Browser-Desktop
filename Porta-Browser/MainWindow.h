@@ -17,6 +17,8 @@ class MainWindow : public QMainWindow {
 public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
+    void openUrl(const QUrl &url);
+    void saveCurrentPage();
 
 protected:
     bool eventFilter(QObject *obj, QEvent *event) override;
