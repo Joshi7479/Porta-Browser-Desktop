@@ -170,11 +170,25 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *savehistorybutton = new QCheckBox("Enable History" ,central);
     auto *enableadblockerbutton = new QCheckBox("Enable Adblocker" ,central);
     auto *restartnow = new QToolButton(central);
-    auto *versionview = new QLabel("V0.2", central);
+    auto *versionview = new QLabel("Porta-Browser: V0.2", central);
     QShortcut *newtabshortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_T), this);
     QShortcut *hotkeyshortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_H), this);
     QShortcut *reloadshortcut = new QShortcut(QKeySequence(Qt::Key_F5), this);
+    QShortcut *reloadshortcut2 = new QShortcut(QKeySequence(Qt::Key_R | Qt::CTRL), this);
     QShortcut *closetab = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_W), this);
+    QShortcut *tab1 = new QShortcut(QKeySequence(Qt::Key_1 | Qt::CTRL), this);
+    QShortcut *tab2 = new QShortcut(QKeySequence(Qt::Key_2 | Qt::CTRL), this);
+    QShortcut *tab3 = new QShortcut(QKeySequence(Qt::Key_3 | Qt::CTRL), this);
+    QShortcut *tab4 = new QShortcut(QKeySequence(Qt::Key_4 | Qt::CTRL), this);
+    QShortcut *tab5 = new QShortcut(QKeySequence(Qt::Key_5 | Qt::CTRL), this);
+    QShortcut *tab6 = new QShortcut(QKeySequence(Qt::Key_6 | Qt::CTRL), this);
+    QShortcut *tab7 = new QShortcut(QKeySequence(Qt::Key_7 | Qt::CTRL), this);
+    QShortcut *tab8 = new QShortcut(QKeySequence(Qt::Key_8 | Qt::CTRL), this);
+    QShortcut *newesttab = new QShortcut(QKeySequence(Qt::Key_9 | Qt::CTRL), this);
+    QShortcut *nexttab = new QShortcut(QKeySequence(Qt::Key_Right | Qt::CTRL), this);
+    QShortcut *lasttab = new QShortcut(QKeySequence(Qt::Key_Left | Qt::CTRL), this);
+    QShortcut *addorremovebookmark = new QShortcut(QKeySequence(Qt::Key_D | Qt::CTRL), this);
+
 
     progress->setRange(0, 100);
     progress->setTextVisible(false);
@@ -185,6 +199,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     progress->hide();
     rightlayout->setContentsMargins(0, 0, 0, 0);
     rightlayout->setSpacing(2);
+    rightlayout->addWidget(versionview);
     rightlayout->addWidget(mutesound);
     rightlayout->addWidget(bookmarkbutton);
     rightlayout->addWidget(hotkeybutton);
@@ -193,6 +208,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     rightlayout->addWidget(reload);
     rightlayout->addWidget(goforward);
     rightlayout->addWidget(menu);
+    qApp->setStyleSheet(
+        "QToolButton { color: #00F0F0; border-color: transparent}"
+    );
+
 
     leftlayout->addWidget(closeall);
     leftlayout->addWidget(newtab);
@@ -216,7 +235,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     deletehistory->setText("Delete the history");
     resetallcookies->setText("Delete all cookies");
     hotkeyurledit->setPlaceholderText("Set hotkey URL || Leave blank to disable");
-    newtab->setAutoRaise(true);
 
     tabwidget->setTabsClosable(true);
     tabwidget->setMovable(true);
@@ -231,7 +249,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     settingsBarLayout->setContentsMargins(0, 0, 0, 0);
     settingsBarLayout->setSpacing(2);
     settingsBarLayout->addStretch();
-    settingsBarLayout->addWidget(versionview);
     settingsBarLayout->addWidget(searchengine);
     settingsBarLayout->addWidget(enableadblockerbutton);
     settingsBarLayout->addWidget(savehistorybutton);
@@ -373,7 +390,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     });
 
     connect(tabwidget, &QTabWidget::currentChanged, this,
-        [this, star, tabwidget, mutesound, linedit, updateUrlBarStyle](int i) {
+        [this, star, tabwidget, mutesound, linedit, versionview, updateUrlBarStyle](int i) {
         if (auto *v = qobject_cast<QWebEngineView *>(tabwidget->widget(i))) {
             linedit->setText(v->url().toString());
             updateUrlBarStyle(v->url());
@@ -382,6 +399,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             linedit->clear();
             updateUrlBarStyle(QUrl());
             star->setText("⭐");
+        }
+
+        if (linedit->text() == QUrl("https://github.com/Joshi7479/Porta-Browser-Desktop/releases")) {
+            versionview->show();
+        } else {
+            versionview->hide();
         }
 
         auto *currentview = qobject_cast<QWebEngineView *>(tabwidget->currentWidget());
@@ -407,6 +430,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     });
 
     connect(reloadshortcut, &QShortcut::activated, this, [tabwidget]() {
+        auto *v = qobject_cast<QWebEngineView *>(tabwidget->currentWidget());
+        if (v) v->reload();
+    });
+
+    connect(reloadshortcut2, &QShortcut::activated, this, [tabwidget]() {
         auto *v = qobject_cast<QWebEngineView *>(tabwidget->currentWidget());
         if (v) v->reload();
     });
@@ -447,7 +475,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     auto addNewTab = std::make_shared<std::function<QWebEngineView *(const QUrl &)>>();
 
-    *addNewTab = [this, tabwidget, star, progress, linedit, rightcorner, mutesound,
+    *addNewTab = [this, tabwidget, versionview, star, progress, linedit, rightcorner, mutesound,
               leftcorner, layout, addNewTab, updateUrlBarStyle]
          (const QUrl &url) -> QWebEngineView * {
         auto *view = new QWebEngineView(tabwidget);
@@ -500,10 +528,15 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         });
 
         connect(view, &QWebEngineView::urlChanged, this,
-        [this, tabwidget, star, view, linedit, updateUrlBarStyle](const QUrl &u) {
-        if (tabwidget->currentWidget() != view)
+        [this, tabwidget, versionview, star, view, linedit, updateUrlBarStyle](const QUrl &u) {
+        if (tabwidget->currentWidget() != view) {
             return;
-
+        }
+        if (view->url() == QUrl("https://github.com/Joshi7479/Porta-Browser-Desktop/releases")) {
+            versionview->show();
+        } else {
+            versionview->hide();
+        }
         linedit->setText(u.toString());
         updateUrlBarStyle(u);
         star->setText(m_db.bookmarkExists(u.toString()) ? "🌟" : "⭐");
@@ -568,17 +601,31 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     };
 
     connect(star, &QToolButton::clicked, this, [this, star, tabwidget]() {
-    auto *v = qobject_cast<QWebEngineView *>(tabwidget->currentWidget());
-    if (!v) return;
-    const QString url = v->url().toString();
-    if (url.isEmpty() || url == "about:blank") return;
-    if (m_db.bookmarkExists(url)) {
-        m_db.deletebookmarks(url);
-        star->setText("⭐");
-    } else {
-        m_db.addbookmark(v->title(), url);
-        star->setText("🌟");
-    }
+        auto *v = qobject_cast<QWebEngineView *>(tabwidget->currentWidget());
+        if (!v) return;
+        const QString url = v->url().toString();
+        if (url.isEmpty() || url == "about:blank") return;
+        if (m_db.bookmarkExists(url)) {
+            m_db.deletebookmarks(url);
+            star->setText("⭐");
+        } else {
+            m_db.addbookmark(v->title(), url);
+            star->setText("🌟");
+        }
+    });
+
+    connect(addorremovebookmark, &QShortcut::activated, this, [this, star, tabwidget]() {
+        auto *v = qobject_cast<QWebEngineView *>(tabwidget->currentWidget());
+        if (!v) return;
+        const QString url = v->url().toString();
+        if (url.isEmpty() || url == "about:blank") return;
+        if (m_db.bookmarkExists(url)) {
+            m_db.deletebookmarks(url);
+            star->setText("⭐");
+        } else {
+            m_db.addbookmark(v->title(), url);
+            star->setText("🌟");
+        }
     });
 
 
@@ -676,6 +723,52 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         closebookmarks->show();
         disabletabrestoring->hide();
     });
+
+    connect(tab1, &QShortcut::activated, this, [tabwidget]() {
+        tabwidget->setCurrentIndex(0);
+    });
+
+    connect(tab2, &QShortcut::activated, this, [tabwidget]() {
+        tabwidget->setCurrentIndex(1);
+    });
+
+    connect(tab3, &QShortcut::activated, this, [tabwidget]() {
+        tabwidget->setCurrentIndex(2);
+    });
+
+    connect(tab4, &QShortcut::activated, this, [tabwidget]() {
+        tabwidget->setCurrentIndex(3);
+    });
+
+    connect(tab5, &QShortcut::activated, this, [tabwidget]() {
+        tabwidget->setCurrentIndex(4);
+    });
+
+    connect(tab6, &QShortcut::activated, this, [tabwidget]() {
+        tabwidget->setCurrentIndex(5);
+    });
+
+    connect(tab7, &QShortcut::activated, this, [tabwidget]() {
+        tabwidget->setCurrentIndex(6);
+    });
+
+    connect(tab8, &QShortcut::activated, this, [tabwidget]() {
+        tabwidget->setCurrentIndex(7);
+    });
+
+    connect(newesttab, &QShortcut::activated, this, [tabwidget]() {
+        tabwidget->setCurrentIndex(tabwidget->count() - 1);
+    });
+
+    connect(lasttab, &QShortcut::activated, this, [tabwidget]() {
+        tabwidget->setCurrentIndex(tabwidget->currentIndex() - 1);
+    });
+
+    connect(nexttab, &QShortcut::activated, this, [tabwidget]() {
+        tabwidget->setCurrentIndex(tabwidget->currentIndex() + 1);
+    });
+
+
 
     connect(deletehistory, &QToolButton::clicked, this, [this]() {
         m_db.deleteallhistory();
