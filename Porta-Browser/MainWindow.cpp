@@ -34,6 +34,7 @@
 #include <memory>
 #include <QWebEnginePermission>
 #include <QWebEngineFullScreenRequest>
+#include <QMenu>
 #include <QTabBar>
 #include "adblocker.h"
 #include "filterlists.h"
@@ -76,6 +77,23 @@ namespace {
 
         QString m_full;
     };
+}
+
+namespace {
+    void updateTabTitle(QTabWidget *tabs, QWebEngineView *view) {
+        const int i = tabs->indexOf(view);
+        if (i == -1) return;
+
+        QString title = view->title();
+        if (title.length() > 10)
+            title = title.left(10) + "...";
+        title.replace("&", "&&"); // sonst wird & als Tastenkürzel gedeutet
+
+        if (view->property("pinned").toBool())
+            title = "📌 " + title;
+
+        tabs->setTabText(i, title);
+    }
 }
 
 namespace {
@@ -164,7 +182,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *tabwidget = new QTabWidget(central);
     auto *newtab = new QToolButton(tabwidget);
     auto *closeall = new QToolButton(tabwidget);
-    auto *menu = new QToolButton(tabwidget);
+    auto *menubutton = new QToolButton(tabwidget);
     auto *goback = new QToolButton(tabwidget);
     auto *goforward = new QToolButton(tabwidget);
     auto *reload = new QToolButton(tabwidget);
@@ -192,7 +210,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *restartnow = new QToolButton(central);
     auto *adblockdescription = new QLabel("Powered by easylist.to\nAds on Youtube may show up short.\nRestart to apply.\n" ,central);
     auto *versionview = new QLabel("Porta-Browser: V0.2", central);
-    auto *shortcuts = new QLabel("Shortcuts:\nCTRL + Shift + H: Delete history\nCTRL + arrow left / right: Go to the previous / next Tab\nCTRL + F: Search on the current page\nESC Close submenus or the search on page function\nCTRL + W / CTRL + F4: Close the current tab\nCTRL + T Opens a new Tab.\nF5 / CTRL + R: Reload\nCTRL + S: Save the current page\nCTRL + 1-8: Opens the tabs 1-8\nCTRL + 9: Brings you to the newest tab\nCTRL + D: Mark / Unmark as bookmark\n\nMade by Joshi7479 in C++ with Qt and QtWebEngine, based on Chromium." ,central);
+    auto *shortcuts = new QLabel("Shortcuts:\nCTRL + Shift + Your number (Set it in the bookmark-menu): Opens the webside you have chosen.\nCTRL + Shift + H: Delete history\nCTRL + arrow left / right: Go to the previous / next Tab\nCTRL + F: Search on the current page\nESC Close submenus or the search on page function\nCTRL + W / CTRL + F4: Close the current tab\nCTRL + T Opens a new Tab.\nF5 / CTRL + R: Reload\nCTRL + S: Save the current page\nCTRL + 1-8: Opens the tabs 1-8\nCTRL + 9: Brings you to the newest tab\nCTRL + D: Mark / Unmark as bookmark\n\nMade by Joshi7479 in C++ with Qt and QtWebEngine, based on Chromium." ,central);
+    auto *hotkeywithiddescription = new QLabel("CTRL + Shift + your number: Call a shortcut.", central);
     auto *prev = new QToolButton;
     auto *next = new QToolButton;
     auto *closeButton = new QToolButton;
@@ -229,6 +248,19 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *zoomIn2 = new QShortcut(QKeySequence(Qt::Key_Up | Qt::CTRL), this);
     auto *zoomOut2 = new QShortcut(QKeySequence(Qt::Key_Down | Qt::CTRL), this);
     auto *zoomReset = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_0), this);
+    auto *hotkey1 = new QShortcut(QKeySequence(Qt::Key_1 | Qt::SHIFT | Qt::CTRL), this);
+    auto *hotkey2 = new QShortcut(QKeySequence(Qt::Key_2 | Qt::SHIFT | Qt::CTRL), this);
+    auto *hotkey3 = new QShortcut(QKeySequence(Qt::Key_3 | Qt::SHIFT | Qt::CTRL), this);
+    auto *hotkey4 = new QShortcut(QKeySequence(Qt::Key_4 | Qt::SHIFT | Qt::CTRL), this);
+    auto *hotkey5 = new QShortcut(QKeySequence(Qt::Key_5 | Qt::SHIFT | Qt::CTRL), this);
+    auto *hotkey6 = new QShortcut(QKeySequence(Qt::Key_6 | Qt::SHIFT | Qt::CTRL), this);
+    auto *hotkey7 = new QShortcut(QKeySequence(Qt::Key_7 | Qt::SHIFT | Qt::CTRL), this);
+    auto *hotkey8 = new QShortcut(QKeySequence(Qt::Key_8 | Qt::SHIFT | Qt::CTRL), this);
+    auto *hotkey9 = new QShortcut(QKeySequence(Qt::Key_9 | Qt::SHIFT | Qt::CTRL), this);
+    auto *hotkey0 = new QShortcut(QKeySequence(Qt::Key_0 | Qt::SHIFT | Qt::CTRL), this);
+
+    QTabBar *bar = tabwidget->tabBar();
+    bar->setContextMenuPolicy(Qt::CustomContextMenu);
 
     completer->setCompletionMode(QCompleter::UnfilteredPopupCompletion);
     completer->setCompletionRole(Qt::UserRole);
@@ -251,7 +283,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     rightlayout->addWidget(goback);
     rightlayout->addWidget(reload);
     rightlayout->addWidget(goforward);
-    rightlayout->addWidget(menu);
+    rightlayout->addWidget(menubutton);
     qApp->setStyleSheet(
         "QToolButton { color: #00F0F0; border-color: transparent}"
     );
@@ -267,7 +299,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     mutesound->setText("🔊");
     hotkeybutton->setText("⌘");
     star->setText("⭐");
-    menu->setText("≡");
+    menubutton->setText("≡");
     closesettings->setText("X");
     closebookmarks->setText("X");
     closeall->setText("X");
@@ -300,6 +332,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     settingsBarLayout->setContentsMargins(0, 0, 0, 0);
     settingsBarLayout->setSpacing(2);
     settingsBarLayout->addStretch();
+    settingsBarLayout->addWidget(hotkeywithiddescription);
     settingsBarLayout->addWidget(savehistorybutton);
     settingsBarLayout->addWidget(resetallcookies);
     settingsBarLayout->addWidget(deletehistory);
@@ -357,6 +390,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     invertlayoutdescription->hide();
     disabletabrestoringdescription->hide();
     disableclosedescription->hide();
+    hotkeywithiddescription->hide();
 
     findLayout->setContentsMargins(0, 0, 0, 0);
     findLayout->setSpacing(2);
@@ -457,7 +491,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(closeButton, &QToolButton::clicked, this, closeFindAndFocus);
 
     connect(tabwidget, &QTabWidget::currentChanged, this, closeFind);
-    connect(menu, &QToolButton::clicked, this, closeFind);
+    connect(menubutton, &QToolButton::clicked, this, closeFind);
     connect(bookmarkbutton, &QToolButton::clicked, this, closeFind);
 
     connect(linedit, &QLineEdit::returnPressed, this, [this, tabwidget, progress, linedit]() {
@@ -585,7 +619,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         if (v) v->reload();
     });
 
-    // disableclosebutton ist eine QCheckBox -> QCheckBox::clicked
     connect(disableclosebutton, &QCheckBox::clicked, this, [this](bool checked) {
         m_db.savedisableclosestate(checked);
         disableclosestate = checked;
@@ -668,10 +701,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
         });
 
-        connect(view, &QWebEngineView::titleChanged, this, [tabwidget, view](const QString &title) {
-            const int i = tabwidget->indexOf(view);
-            const QString cuttitle = (title.length() > 10) ? title.left(10) + "..." : title;
-            if (i != -1) tabwidget->setTabText(i, cuttitle);
+        connect(view, &QWebEngineView::titleChanged, this, [tabwidget, view]() {
+            updateTabTitle(tabwidget, view);
         });
 
         connect(view, &QWebEngineView::loadFinished, this,[this, view] {
@@ -729,6 +760,45 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         return view;
     };
 
+    connect(hotkey1, &QShortcut::activated, this, [this, addNewTab]() {
+        (*addNewTab) (m_db.getHotkeyURLByID(1));
+    });
+
+    connect(hotkey2, &QShortcut::activated, this, [this, addNewTab]() {
+        (*addNewTab) (m_db.getHotkeyURLByID(2));
+    });
+
+    connect(hotkey3, &QShortcut::activated, this, [this, addNewTab]() {
+        (*addNewTab) (m_db.getHotkeyURLByID(3));
+    });
+
+    connect(hotkey4, &QShortcut::activated, this, [this, addNewTab]() {
+        (*addNewTab) (m_db.getHotkeyURLByID(4));
+    });
+
+    connect(hotkey5, &QShortcut::activated, this, [this, addNewTab]() {
+        (*addNewTab) (m_db.getHotkeyURLByID(5));
+    });
+
+    connect(hotkey6, &QShortcut::activated, this, [this, addNewTab]() {
+        (*addNewTab) (m_db.getHotkeyURLByID(6));
+    });
+
+    connect(hotkey7, &QShortcut::activated, this, [this, addNewTab]() {
+        (*addNewTab) (m_db.getHotkeyURLByID(7));
+    });
+
+    connect(hotkey8, &QShortcut::activated, this, [this, addNewTab]() {
+        (*addNewTab) (m_db.getHotkeyURLByID(8));
+    });
+
+    connect(hotkey9, &QShortcut::activated, this, [this, addNewTab]() {
+        (*addNewTab) (m_db.getHotkeyURLByID(9));
+    });
+
+    connect(hotkey0, &QShortcut::activated, this, [this, addNewTab]() {
+        (*addNewTab) (m_db.getHotkeyURLByID(0));
+    });
     connect(newtabshortcut, &QShortcut::activated, this, [this, addNewTab]() {
         (*addNewTab)(QUrl(currentsearchengine));
     });
@@ -784,6 +854,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(tabwidget, &QTabWidget::tabCloseRequested, this, [this, addNewTab, tabwidget](int index) {
         QWidget *w = tabwidget->widget(index);
         if (!w) return;
+        if (w->property("pinned").toBool()) return;
         tabwidget->removeTab(index);
         w->deleteLater();
         disableclosestate = m_db.loaddisableclosestate();
@@ -845,7 +916,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         }
     });
 
-    connect(menu, &QToolButton::clicked, this, [this, tabwidget, progress, shortcuts, enableadblockerbutton, disabletabrestoring, linedit, visitmeongithub, savehistorybutton, closesettings, deletehistory, searchengine, invertlayoutbutton, resetallcookies, disableclosebutton, closebookmarks, hotkeyurledit, settingsBar, historyScroll]() {
+    connect(menubutton, &QToolButton::clicked, this, [this, tabwidget, progress, shortcuts, enableadblockerbutton, disabletabrestoring, linedit, visitmeongithub, savehistorybutton, closesettings, deletehistory, searchengine, invertlayoutbutton, resetallcookies, disableclosebutton, closebookmarks, hotkeyurledit, settingsBar, historyScroll]() {
         visitmeongithub->hide();
         savehistorybutton->show();
         enableadblockerbutton->hide();
@@ -893,8 +964,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         disableclosedescription->show();
     });
 
-    connect(bookmarkbutton, &QToolButton::clicked, this, [this, disabletabrestoring, restartnow, enableadblockerbutton, tabwidget, savehistorybutton, visitmeongithub, deletehistory, invertlayoutbutton, closebookmarks, disableclosebutton, resetallcookies, linedit, closesettings, settingsBar, bookmarkContent, bookmarkscroll]() {
+    connect(bookmarkbutton, &QToolButton::clicked, this, [this, disabletabrestoring, hotkeywithiddescription, restartnow, enableadblockerbutton, tabwidget, savehistorybutton, visitmeongithub, deletehistory, invertlayoutbutton, closebookmarks, disableclosebutton, resetallcookies, linedit, closesettings, settingsBar, bookmarkContent, bookmarkscroll]() {
         visitmeongithub->hide();
+        hotkeywithiddescription->show();
         restartnow->hide();
         savehistorybutton->hide();
         enableadblockerbutton->hide();
@@ -967,8 +1039,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         refreshHistory();
     });
 
-    connect(closebookmarks, &QToolButton::clicked, this, [this, tabwidget, closebookmarks, disableclosebutton, resetallcookies, linedit, closesettings, settingsBar, bookmarkContent, bookmarkscroll]() {
+    connect(closebookmarks, &QToolButton::clicked, this, [this, tabwidget, hotkeywithiddescription, closebookmarks, disableclosebutton, resetallcookies, linedit, closesettings, settingsBar, bookmarkContent, bookmarkscroll]() {
         tabwidget->show();
+        hotkeywithiddescription->hide();
         linedit->show();
         bookmarkContent->hide();
         settingsBar->hide();
@@ -980,8 +1053,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     });
 
     connect(closesettings, &QToolButton::clicked, this,
-            [this, searchengine, restartnow, hotkeybutton, shortcuts, closesettings, adblockdescription ,invertlayoutdescription ,disableclosedescription ,disabletabrestoringdescription , enableadblockerbutton, disabletabrestoring, invertlayoutbutton, disableclosebutton, rightcorner, leftcorner, tabwidget, linedit, hotkeyurledit, settingsBar, bookmarkscroll, historyScroll]() {
+            [this, searchengine, restartnow, hotkeybutton, hotkeywithiddescription, shortcuts, closesettings, adblockdescription ,invertlayoutdescription ,disableclosedescription ,disabletabrestoringdescription , enableadblockerbutton, disabletabrestoring, invertlayoutbutton, disableclosebutton, rightcorner, leftcorner, tabwidget, linedit, hotkeyurledit, settingsBar, bookmarkscroll, historyScroll]() {
 
+                hotkeywithiddescription->hide();
                 searchengine->hide();
                 restartnow->hide();
                 closesettings->hide();
@@ -1114,6 +1188,41 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(zoomIn2, &QShortcut::activated, this, [zoom] { zoom(0.1); });
     connect(zoomOut2, &QShortcut::activated, this, [zoom] { zoom(-0.1); });
     connect(zoomReset, &QShortcut::activated, this, [zoom] { zoom(0); });
+
+    connect(bar, &QWidget::customContextMenuRequested, this, [this, bar, tabwidget, addNewTab](const QPoint &pos) {
+    const int i = bar->tabAt(pos);
+    auto *view = qobject_cast<QWebEngineView *>(tabwidget->widget(i));
+    if (!view) return;
+    const bool pinned = view->property("pinned").toBool();
+
+    QMenu menu;
+    QAction *dup = menu.addAction("Duplicate");
+    QAction *pin = menu.addAction(pinned ? "Release" : "Pin");
+    QAction *chosen = menu.exec(bar->mapToGlobal(pos));
+
+    if (chosen == dup) {
+        QByteArray data;
+        QDataStream out(&data, QIODevice::WriteOnly);
+        out << *view->history();
+        auto *copy = (*addNewTab)(QUrl());
+        QDataStream in(data);
+        in >> *copy->history();
+    } else if (chosen == pin) {
+        int pinnedCount = 0;
+        for (int k = 0; k < tabwidget->count(); ++k)
+            pinnedCount += tabwidget->widget(k)->property("pinned").toBool();
+
+        view->setProperty("pinned", !pinned);
+        const int target = pinned ? pinnedCount - 1 : pinnedCount;
+        bar->moveTab(i, target);
+
+        const auto side = static_cast<QTabBar::ButtonPosition>(
+            bar->style()->styleHint(QStyle::SH_TabBar_CloseButtonPosition, nullptr, bar));
+        if (auto *btn = bar->tabButton(target, side))
+            btn->setVisible(pinned);
+        updateTabTitle(tabwidget, view);
+    }
+});
 }
 
 MainWindow::~MainWindow()
@@ -1240,9 +1349,13 @@ void MainWindow::refreshBookmarks()
                                                : QString("%1 – %2").arg(e.name, e.url);
         auto *linkBtn = new ElidedButton(shown);
         auto *sethotkeybutton = new QPushButton("Set as hotkey");
+        auto *setashotkeywithid = new QLineEdit();
         auto *deleteBtn = new QPushButton("X");
 
+        setashotkeywithid->setPlaceholderText("Set as shortcut");
+
         rowLayout->addWidget(linkBtn, 1);
+        rowLayout->addWidget(setashotkeywithid);
         rowLayout->addWidget(sethotkeybutton);
         rowLayout->addWidget(deleteBtn);
 
@@ -1250,6 +1363,24 @@ void MainWindow::refreshBookmarks()
 
         connect(linkBtn, &QPushButton::clicked, this, [this, url]() {
             if (m_openUrl) m_openUrl(QUrl(url));
+        });
+
+        connect(setashotkeywithid, &QLineEdit::textChanged, this, [this, setashotkeywithid, url]() {
+            if (setashotkeywithid->text().isEmpty()) return;
+            auto hotkeyidinput = setashotkeywithid->text();
+            bool isInt = false;
+            int hotkeyid = hotkeyidinput.toInt(&isInt);
+            if (isInt) {
+                if (hotkeyid > 9 || hotkeyid < 0) {
+                    setashotkeywithid->setPlaceholderText("Only 0-9!");
+                    setashotkeywithid->setText("");
+                } else {
+                    m_db.addHotkeyWithID(setashotkeywithid->text().toInt(), url);
+                }
+            } else {
+                setashotkeywithid->setPlaceholderText("Expected int (1-10)");
+                setashotkeywithid->setText("");
+            }
         });
 
         connect(sethotkeybutton, &QPushButton::clicked, this, [this, url]() {
@@ -1266,3 +1397,4 @@ void MainWindow::refreshBookmarks()
     }
     m_bookmarkLayout->addStretch();
 }
+

@@ -109,6 +109,13 @@ bool DatabaseManager::createTables()
         return false;
                 }
 
+    if (!q.exec("CREATE TABLE IF NOT EXISTS hotkey_url_with_id ("
+                "id INTEGER PRIMARY KEY, "
+                "url TEXT NOT NULL)")) {
+        qWarning() << q.lastError().text();
+        return false;
+                }
+
     if (!q.exec("CREATE TABLE IF NOT EXISTS lasttabs ("
                 "id INTEGER PRIMARY KEY AUTOINCREMENT, "
                 "name TEXT NOT NULL, "
@@ -177,6 +184,39 @@ bool DatabaseManager::addbookmark(const QString &name, const QString &url)
     return true;
 }
 
+bool DatabaseManager::addHotkeyWithID(const int &id, const QString &url)
+{
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+    if (!db.isOpen()) return false;
+
+    QSqlQuery q(db);
+    q.prepare("INSERT INTO hotkey_url_with_id (id, url) VALUES (:id, :url) "
+          "ON CONFLICT(id) DO UPDATE SET url = excluded.url");
+    q.bindValue(":id", id);
+    q.bindValue(":url", url);
+
+    if (!q.exec()) {
+        qWarning() << q.lastError().text();
+        return false;
+    }
+    return true;
+}
+
+QString DatabaseManager::getHotkeyURLByID(const int &id)
+{
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+    if (!db.isOpen()) return QString();
+
+    QSqlQuery q(db);
+    q.prepare("SELECT url FROM hotkey_url_with_id WHERE id = :id");
+    q.bindValue(":id", id);
+
+    if (!q.exec()) {
+        qWarning() << q.lastError().text();
+        return QString();
+    }
+    return q.next() ? q.value(0).toString() : QString();
+}
 
 bool DatabaseManager::savesearchengine(const QString &searchengineurl)
 {

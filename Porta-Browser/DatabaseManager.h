@@ -60,6 +60,8 @@ public:
     QList<QPair<QString, QString>> suggest(const QString &text);
     void savezoom(const QString &host, double factor);
     double loadzoom(const QString &host);
+    bool addHotkeyWithID(const int &id, const QString &url);
+    QString getHotkeyURLByID(const int &id);
 
 private:
     QString m_connectionName;
