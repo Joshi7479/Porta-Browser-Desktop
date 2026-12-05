@@ -218,6 +218,24 @@ QString DatabaseManager::getHotkeyURLByID(const int &id)
     return q.next() ? q.value(0).toString() : QString();
 }
 
+int DatabaseManager::getHotkeybyUrl(const QString &url)
+{
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+    if (!db.isOpen()) return int();
+
+    QSqlQuery q(db);
+    q.prepare("SELECT id FROM hotkey_url_with_id "
+          "WHERE url = :url AND id BETWEEN 1 AND 9 "
+          "ORDER BY id LIMIT 1");
+    q.bindValue(":url", url);
+
+    if (!q.exec()) {
+        qWarning() << q.lastError().text();
+        return int();
+    }
+    return q.next() ? q.value(0).toInt() : int();
+}
+
 bool DatabaseManager::savesearchengine(const QString &searchengineurl)
 {
     QSqlDatabase db = QSqlDatabase::database(m_connectionName);
@@ -534,6 +552,23 @@ bool DatabaseManager::deletelasttab(QString url)
     }
     return true;
 }
+
+bool DatabaseManager::deleteshortcut(QString url)
+{
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+    if (!db.isOpen()) return false;
+
+    QSqlQuery q(db);
+    q.prepare("DELETE FROM hotkey_url_with_id WHERE url = :url");
+    q.bindValue(":url", url);
+
+    if (!q.exec()) {
+        qWarning() << q.lastError().text();
+        return false;
+    }
+    return true;
+}
+
 
 bool DatabaseManager::deletealllasttabs() {
     QSqlDatabase db = QSqlDatabase::database(m_connectionName);

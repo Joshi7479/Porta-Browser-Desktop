@@ -4,6 +4,7 @@
 #include <QTimer>
 #include <QProcess>
 #include <QVBoxLayout>
+#include <QDateTime>
 #include <QHBoxLayout>
 #include <QLineEdit>
 #include <QWebEngineView>
@@ -43,6 +44,13 @@
 #include <QStandardItemModel>
 #include <QCompleter>
 #include <QAbstractItemView>
+#include <QNetworkAccessManager>
+#include <QNetworkRequest>
+#include <QNetworkReply>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QVersionNumber>
+#include <QMessageBox>
 #include <QWebEngineFindTextResult>
 #include <QDesktopServices>
 
@@ -87,10 +95,12 @@ namespace {
         QString title = view->title();
         if (title.length() > 10)
             title = title.left(10) + "...";
-        title.replace("&", "&&"); // sonst wird & als Tastenkürzel gedeutet
+        title.replace("&", "&&");
 
         if (view->property("pinned").toBool())
             title = "📌 " + title;
+
+        if (view->property("private").toBool()) title = "🕶 " + title;
 
         tabs->setTabText(i, title);
     }
@@ -102,15 +112,32 @@ namespace {
         using CreateTabFn = std::function<QWebEnginePage *()>;
 
         BrowserPage(QWebEngineProfile *profile, CreateTabFn createTab, QObject *parent = nullptr)
-            : QWebEnginePage(profile, parent), m_createTab(std::move(createTab))
+    : QWebEnginePage(profile, parent), m_createTab(std::move(createTab))
         {
-            settings()->setAttribute(QWebEngineSettings::JavascriptCanAccessClipboard, true);
-            settings()->setAttribute(QWebEngineSettings::JavascriptCanPaste, true);
+            connect(this, &QWebEnginePage::permissionRequested, this, [this](QWebEnginePermission p) {
+                using Type = QWebEnginePermission::PermissionType;
+                QString what;
+                switch (p.permissionType()) {
+                case Type::MediaAudioCapture:      what = "your microphone"; break;
+                case Type::MediaVideoCapture:      what = "your camera"; break;
+                case Type::MediaAudioVideoCapture: what = "your camera and microphone"; break;
+                case Type::Geolocation:            what = "your location"; break;
+                case Type::Notifications:          what = "notifications"; break;
+                case Type::ClipboardReadWrite:     what = "your clipboard"; break;
+                default: p.deny(); return;
+                }
 
-            connect(this, &QWebEnginePage::permissionRequested, this,
-                    [](const QWebEnginePermission &p) {
-                if (p.permissionType() == QWebEnginePermission::PermissionType::ClipboardReadWrite)
-                    p.grant();
+                auto *box = new QMessageBox(QMessageBox::Question, "Permission",
+                    p.origin().host() + " wants to access " + what + ". Allow?",
+                    QMessageBox::Yes | QMessageBox::No, qobject_cast<QWidget *>(this->parent()));
+                box->setTextFormat(Qt::PlainText);
+                box->setDefaultButton(QMessageBox::No);
+                box->setAttribute(Qt::WA_DeleteOnClose);
+                connect(box, &QMessageBox::finished, this, [box, p]() {
+                    if (box->clickedButton() == box->button(QMessageBox::Yes)) p.grant();
+                    else p.deny();
+                });
+                box->open();
             });
         }
 
@@ -136,6 +163,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     m_profile->setPersistentStoragePath(dir + "/webdata");
     m_profile->setCachePath(dir + "/cache");
     m_profile->setPersistentCookiesPolicy(QWebEngineProfile::ForcePersistentCookies);
+    auto *privateProfile = new QWebEngineProfile(this);
+    privateProfile->settings()->setAttribute(QWebEngineSettings::HyperlinkAuditingEnabled, false);
+    privateProfile->settings()->setAttribute(QWebEngineSettings::WebRTCPublicInterfacesOnly, true);
     if (!m_db.open(dir + "/browser.db") || !m_db.createTables()) {
         qWarning() << "Internal service: m_db.open or createTables failed!";
     } else {
@@ -149,9 +179,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         blocker->loadList(dir + "/easyprivacy.txt");
         blocker->install(m_profile);
         updateFilterLists(dir, this);
-        qWarning() << "Adblocker aktiv";
+        qWarning() << "Adblocker activated";
     } else {
-        qWarning() << "Adblocker nicht aktiv";
+        qWarning() << "Adblocker not activated";
     }
 
     m_profile->settings()->setAttribute(QWebEngineSettings::HyperlinkAuditingEnabled, false);
@@ -209,8 +239,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *enableadblockerbutton = new QCheckBox("Enable Adblocker" ,central);
     auto *restartnow = new QToolButton(central);
     auto *adblockdescription = new QLabel("Powered by easylist.to\nAds on Youtube may show up short.\nRestart to apply.\n" ,central);
-    auto *versionview = new QLabel("Porta-Browser: V0.2", central);
-    auto *shortcuts = new QLabel("Shortcuts:\nCTRL + Shift + Your number (Set it in the bookmark-menu): Opens the webside you have chosen.\nCTRL + Shift + H: Delete history\nCTRL + arrow left / right: Go to the previous / next Tab\nCTRL + F: Search on the current page\nESC Close submenus or the search on page function\nCTRL + W / CTRL + F4: Close the current tab\nCTRL + T Opens a new Tab.\nF5 / CTRL + R: Reload\nCTRL + S: Save the current page\nCTRL + 1-8: Opens the tabs 1-8\nCTRL + 9: Brings you to the newest tab\nCTRL + D: Mark / Unmark as bookmark\n\nMade by Joshi7479 in C++ with Qt and QtWebEngine, based on Chromium." ,central);
+    auto *shortcuts = new QLabel("Shortcuts:\nCTRL + Shift + N: Opens a new private tab\nCTRL + Shift + Your number (Set it in the bookmark-menu): Opens the webside you have chosen\nCTRL + Shift + H: Delete history\nCTRL + arrow left / right: Go to the previous / next Tab\nCTRL + F: Search on the current page\nESC Close submenus or the search on page function\nCTRL + W / CTRL + F4: Close the current tab\nCTRL + T Opens a new Tab\nF5 / CTRL + R: Reload\nCTRL + S: Save the current page\nCTRL + 1-8: Opens the tabs 1-8\nCTRL + 9: Brings you to the newest tab\nCTRL + D: Mark / Unmark as bookmark\n\nMade by Joshi7479 in C++ with Qt and QtWebEngine, based on Chromium." ,central);
     auto *hotkeywithiddescription = new QLabel("CTRL + Shift + your number: Call a shortcut.", central);
     auto *prev = new QToolButton;
     auto *next = new QToolButton;
@@ -248,16 +277,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *zoomIn2 = new QShortcut(QKeySequence(Qt::Key_Up | Qt::CTRL), this);
     auto *zoomOut2 = new QShortcut(QKeySequence(Qt::Key_Down | Qt::CTRL), this);
     auto *zoomReset = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_0), this);
-    auto *hotkey1 = new QShortcut(QKeySequence(Qt::Key_1 | Qt::SHIFT | Qt::CTRL), this);
-    auto *hotkey2 = new QShortcut(QKeySequence(Qt::Key_2 | Qt::SHIFT | Qt::CTRL), this);
-    auto *hotkey3 = new QShortcut(QKeySequence(Qt::Key_3 | Qt::SHIFT | Qt::CTRL), this);
-    auto *hotkey4 = new QShortcut(QKeySequence(Qt::Key_4 | Qt::SHIFT | Qt::CTRL), this);
-    auto *hotkey5 = new QShortcut(QKeySequence(Qt::Key_5 | Qt::SHIFT | Qt::CTRL), this);
-    auto *hotkey6 = new QShortcut(QKeySequence(Qt::Key_6 | Qt::SHIFT | Qt::CTRL), this);
-    auto *hotkey7 = new QShortcut(QKeySequence(Qt::Key_7 | Qt::SHIFT | Qt::CTRL), this);
-    auto *hotkey8 = new QShortcut(QKeySequence(Qt::Key_8 | Qt::SHIFT | Qt::CTRL), this);
-    auto *hotkey9 = new QShortcut(QKeySequence(Qt::Key_9 | Qt::SHIFT | Qt::CTRL), this);
-    auto *hotkey0 = new QShortcut(QKeySequence(Qt::Key_0 | Qt::SHIFT | Qt::CTRL), this);
+    auto *devShortcut = new QShortcut(QKeySequence(Qt::Key_F12), this);
+    auto *privateShortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N), this);
+    auto nextPrivate = std::make_shared<bool>(false);
 
     QTabBar *bar = tabwidget->tabBar();
     bar->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -275,20 +297,20 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     progress->hide();
     rightlayout->setContentsMargins(0, 0, 0, 0);
     rightlayout->setSpacing(2);
-    rightlayout->addWidget(versionview);
     rightlayout->addWidget(mutesound);
     rightlayout->addWidget(bookmarkbutton);
     rightlayout->addWidget(hotkeybutton);
     rightlayout->addWidget(star);
-    rightlayout->addWidget(goback);
-    rightlayout->addWidget(reload);
-    rightlayout->addWidget(goforward);
     rightlayout->addWidget(menubutton);
+    rightlayout->addWidget(settingsbutton);
     qApp->setStyleSheet(
+        "QLineEdit { color: #00F0F0; border-color: transparent}"
         "QToolButton { color: #00F0F0; border-color: transparent}"
     );
 
-    leftlayout->addWidget(settingsbutton);
+    leftlayout->addWidget(goback);
+    leftlayout->addWidget(reload);
+    leftlayout->addWidget(goforward);
     leftlayout->addWidget(closeall);
     leftlayout->addWidget(newtab);
     leftlayout->setContentsMargins(0, 0, 0, 0);
@@ -439,7 +461,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     rightcorner->show();
     leftcorner->show();
 
-
+    checkForUpdates(false);
 
     linedit->installEventFilter(this);
 
@@ -541,7 +563,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             linedit->setStyleSheet("");
     };
 
-    connect(m_profile, &QWebEngineProfile::downloadRequested, this, [this](QWebEngineDownloadRequest *download) {
+    auto onDownload = [this](QWebEngineDownloadRequest *download) {
         const QString dlDir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
         const QString path = QFileDialog::getSaveFileName(
             this, tr("Download file to"), dlDir + "/" + download->suggestedFileName());
@@ -567,10 +589,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         });
 
         download->accept();
-    });
+    };
+
+    connect(m_profile, &QWebEngineProfile::downloadRequested, this, onDownload);
+    connect(privateProfile, &QWebEngineProfile::downloadRequested, this, onDownload);
 
     connect(tabwidget, &QTabWidget::currentChanged, this,
-        [this, star, tabwidget, mutesound, linedit, versionview, updateUrlBarStyle](int i) {
+        [this, star, tabwidget, mutesound, linedit, updateUrlBarStyle](int i) {
         if (auto *v = qobject_cast<QWebEngineView *>(tabwidget->widget(i))) {
             linedit->setText(v->url().toString());
             updateUrlBarStyle(v->url());
@@ -579,12 +604,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             linedit->clear();
             updateUrlBarStyle(QUrl());
             star->setText("⭐");
-        }
-
-        if (QUrl(linedit->text()) == QUrl("https://github.com/Joshi7479/Porta-Browser-Desktop/releases")) {
-            versionview->show();
-        } else {
-            versionview->hide();
         }
 
         auto *currentview = qobject_cast<QWebEngineView *>(tabwidget->currentWidget());
@@ -655,13 +674,18 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     auto addNewTab = std::make_shared<std::function<QWebEngineView *(const QUrl &)>>();
 
-    *addNewTab = [this, tabwidget, versionview, star, progress, linedit, rightcorner, mutesound,
+    *addNewTab = [this, tabwidget, star, nextPrivate, privateProfile, progress, linedit, rightcorner, mutesound,
               leftcorner, layout, addNewTab, updateUrlBarStyle]
          (const QUrl &url) -> QWebEngineView * {
         auto *view = new QWebEngineView(tabwidget);
 
-        auto *page = new BrowserPage(m_profile,
-            [addNewTab]() -> QWebEnginePage * {
+        const bool isPrivate = *nextPrivate;
+        *nextPrivate = false;
+        view->setProperty("private", isPrivate);
+
+        auto *page = new BrowserPage(isPrivate ? privateProfile : m_profile,
+            [addNewTab, nextPrivate, isPrivate]() -> QWebEnginePage * {
+                *nextPrivate = isPrivate;
                 return (*addNewTab)(QUrl())->page();
             },
             view);
@@ -705,19 +729,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             updateTabTitle(tabwidget, view);
         });
 
-        connect(view, &QWebEngineView::loadFinished, this,[this, view] {
-            view->setZoomFactor(m_db.loadzoom(view->url().host()));
-        });
-
         connect(view, &QWebEngineView::urlChanged, this,
-        [this, tabwidget, versionview, star, view, linedit, updateUrlBarStyle](const QUrl &u) {
+        [this, tabwidget, star, view, linedit, updateUrlBarStyle](const QUrl &u) {
             if (tabwidget->currentWidget() != view) {
                 return;
-            }
-            if (view->url() == QUrl("https://github.com/Joshi7479/Porta-Browser-Desktop/releases")) {
-                versionview->show();
-            } else {
-                versionview->hide();
             }
             linedit->setText(u.toString());
             updateUrlBarStyle(u);
@@ -726,9 +741,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
         connect(view, &QWebEngineView::loadFinished, this, [this, view](bool ok) {
             if (!ok) return;
+            view->setZoomFactor(m_db.loadzoom(view->url().host()));
             const QString pageUrl = view->url().toString();
             if (pageUrl.isEmpty() || pageUrl == "about:blank") return;
-            if (currentsavehistorystate) {
+            if (view->property("wasDiscarded").toBool()) {
+                view->setProperty("wasDiscarded", false);
+                return;
+            }
+            if (currentsavehistorystate && !view->property("private").toBool()) {
                 m_db.addurl(view->title(), pageUrl);
             }
         });
@@ -760,45 +780,17 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         return view;
     };
 
-    connect(hotkey1, &QShortcut::activated, this, [this, addNewTab]() {
-        (*addNewTab) (m_db.getHotkeyURLByID(1));
-    });
+    for (int id = 1; id <= 9; ++id) {
+        auto *shortcut = new QShortcut(
+            QKeySequence(Qt::CTRL | Qt::SHIFT | static_cast<Qt::Key>(Qt::Key_0 + id)), this);
 
-    connect(hotkey2, &QShortcut::activated, this, [this, addNewTab]() {
-        (*addNewTab) (m_db.getHotkeyURLByID(2));
-    });
+        connect(shortcut, &QShortcut::activated, this, [this, id]() {
+            const QString url = m_db.getHotkeyURLByID(id);
+            if (url.isEmpty()) return;
+            openUrl(QUrl(url));
+        });
+    }
 
-    connect(hotkey3, &QShortcut::activated, this, [this, addNewTab]() {
-        (*addNewTab) (m_db.getHotkeyURLByID(3));
-    });
-
-    connect(hotkey4, &QShortcut::activated, this, [this, addNewTab]() {
-        (*addNewTab) (m_db.getHotkeyURLByID(4));
-    });
-
-    connect(hotkey5, &QShortcut::activated, this, [this, addNewTab]() {
-        (*addNewTab) (m_db.getHotkeyURLByID(5));
-    });
-
-    connect(hotkey6, &QShortcut::activated, this, [this, addNewTab]() {
-        (*addNewTab) (m_db.getHotkeyURLByID(6));
-    });
-
-    connect(hotkey7, &QShortcut::activated, this, [this, addNewTab]() {
-        (*addNewTab) (m_db.getHotkeyURLByID(7));
-    });
-
-    connect(hotkey8, &QShortcut::activated, this, [this, addNewTab]() {
-        (*addNewTab) (m_db.getHotkeyURLByID(8));
-    });
-
-    connect(hotkey9, &QShortcut::activated, this, [this, addNewTab]() {
-        (*addNewTab) (m_db.getHotkeyURLByID(9));
-    });
-
-    connect(hotkey0, &QShortcut::activated, this, [this, addNewTab]() {
-        (*addNewTab) (m_db.getHotkeyURLByID(0));
-    });
     connect(newtabshortcut, &QShortcut::activated, this, [this, addNewTab]() {
         (*addNewTab)(QUrl(currentsearchengine));
     });
@@ -1047,9 +1039,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         settingsBar->hide();
         closesettings->show();
         resetallcookies->show();
-        disableclosebutton->show();
         bookmarkscroll->hide();
         closebookmarks->hide();
+        disableclosebutton->hide();
     });
 
     connect(closesettings, &QToolButton::clicked, this,
@@ -1074,12 +1066,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
                 invertlayoutdescription->hide();
                 disabletabrestoringdescription->hide();
                 disableclosedescription->hide();
+                currenthotkeyurl = hotkeyurledit->text();
+                m_db.savehotkey(currenthotkeyurl);
                 if (currenthotkeyurl == "empty") {
                     hotkeybutton->hide();
                 } else {
                     hotkeybutton->show();
                 }
-
                 tabwidget->setCornerWidget(nullptr, Qt::TopLeftCorner);
                 tabwidget->setCornerWidget(nullptr, Qt::TopRightCorner);
 
@@ -1129,11 +1122,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         }
     });
 
-    connect(visitmeongithub, &QToolButton::clicked, this,
-        [closesettings, addNewTab]() {
-            (*addNewTab)(QUrl("https://github.com/Joshi7479/Porta-Browser-Desktop/releases"));
-            closesettings->click();
-        });
+    connect(visitmeongithub, &QToolButton::clicked, this, [this]() {
+        checkForUpdates(true);
+    });
 
     connect(closeall, &QToolButton::clicked, this, [this, tabwidget, addNewTab]() {
         disableclose = true;
@@ -1179,7 +1170,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         if (!v) return;
         const double f = delta == 0 ? 1.0 : qBound(0.25, v->zoomFactor() + delta, 5.0);
         v->setZoomFactor(f);
-        if (!v->url().host().isEmpty())
+        if (!v->url().host().isEmpty() && !v->property("private").toBool())
             m_db.savezoom(v->url().host(), f);
     };
 
@@ -1189,40 +1180,93 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(zoomOut2, &QShortcut::activated, this, [zoom] { zoom(-0.1); });
     connect(zoomReset, &QShortcut::activated, this, [zoom] { zoom(0); });
 
-    connect(bar, &QWidget::customContextMenuRequested, this, [this, bar, tabwidget, addNewTab](const QPoint &pos) {
-    const int i = bar->tabAt(pos);
-    auto *view = qobject_cast<QWebEngineView *>(tabwidget->widget(i));
-    if (!view) return;
-    const bool pinned = view->property("pinned").toBool();
+    connect(bar, &QWidget::customContextMenuRequested, this, [this, bar, tabwidget, addNewTab, nextPrivate](const QPoint &pos) {
+        const int i = bar->tabAt(pos);
+        auto *view = qobject_cast<QWebEngineView *>(tabwidget->widget(i));
+        if (!view) return;
+        const bool pinned = view->property("pinned").toBool();
 
-    QMenu menu;
-    QAction *dup = menu.addAction("Duplicate");
-    QAction *pin = menu.addAction(pinned ? "Release" : "Pin");
-    QAction *chosen = menu.exec(bar->mapToGlobal(pos));
+        QMenu menu;
+        QAction *dup = menu.addAction("Duplicate");
+        QAction *pin = menu.addAction(pinned ? "Release" : "Pin");
+        QAction *chosen = menu.exec(bar->mapToGlobal(pos));
 
-    if (chosen == dup) {
-        QByteArray data;
-        QDataStream out(&data, QIODevice::WriteOnly);
-        out << *view->history();
-        auto *copy = (*addNewTab)(QUrl());
-        QDataStream in(data);
-        in >> *copy->history();
-    } else if (chosen == pin) {
-        int pinnedCount = 0;
-        for (int k = 0; k < tabwidget->count(); ++k)
-            pinnedCount += tabwidget->widget(k)->property("pinned").toBool();
+        if (chosen == dup) {
+            QByteArray data;
+            QDataStream out(&data, QIODevice::WriteOnly);
+            out << *view->history();
 
-        view->setProperty("pinned", !pinned);
-        const int target = pinned ? pinnedCount - 1 : pinnedCount;
-        bar->moveTab(i, target);
+            *nextPrivate = view->property("private").toBool();
+            auto *copy = (*addNewTab)(QUrl());
 
-        const auto side = static_cast<QTabBar::ButtonPosition>(
-            bar->style()->styleHint(QStyle::SH_TabBar_CloseButtonPosition, nullptr, bar));
-        if (auto *btn = bar->tabButton(target, side))
-            btn->setVisible(pinned);
-        updateTabTitle(tabwidget, view);
-    }
-});
+            QDataStream in(data);
+            in >> *copy->history();
+        } else if (chosen == pin) {
+            int pinnedCount = 0;
+            for (int k = 0; k < tabwidget->count(); ++k)
+                pinnedCount += tabwidget->widget(k)->property("pinned").toBool();
+
+            view->setProperty("pinned", !pinned);
+            const int target = pinned ? pinnedCount - 1 : pinnedCount;
+            bar->moveTab(i, target);
+
+            const auto side = static_cast<QTabBar::ButtonPosition>(
+                bar->style()->styleHint(QStyle::SH_TabBar_CloseButtonPosition, nullptr, bar));
+            if (auto *btn = bar->tabButton(target, side))
+                btn->setVisible(pinned);
+            updateTabTitle(tabwidget, view);
+        }
+    });
+
+    connect(devShortcut, &QShortcut::activated, this, [this, tabwidget]() {
+        auto *v = qobject_cast<QWebEngineView *>(tabwidget->currentWidget());
+        if (!v) return;
+
+        if (auto *existing = v->page()->devToolsPage()) {
+            if (auto *w = QWebEngineView::forPage(existing)) { w->raise(); w->activateWindow(); }
+            return;
+        }
+
+        auto *dev = new QWebEngineView(this);
+        dev->setWindowFlag(Qt::Window);
+        dev->setAttribute(Qt::WA_DeleteOnClose);
+        dev->setPage(new QWebEnginePage(dev));
+        v->page()->setDevToolsPage(dev->page());
+        connect(v, &QObject::destroyed, dev, &QWidget::close);
+        dev->resize(900, 600);
+        dev->show();
+    });
+
+    connect(privateShortcut, &QShortcut::activated, this, [this, addNewTab, nextPrivate]() {
+        *nextPrivate = true;
+        openUrl(QUrl(currentsearchengine));
+    });
+
+    auto *sleepTimer = new QTimer(this);
+    connect(sleepTimer, &QTimer::timeout, this, [tabwidget]() {
+        constexpr qint64 limit = 10 * 60 * 1000;
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+
+        for (int i = 0; i < tabwidget->count(); ++i) {
+            auto *v = qobject_cast<QWebEngineView *>(tabwidget->widget(i));
+            if (!v) continue;
+            if (v == tabwidget->currentWidget() || !v->property("lastUsed").isValid()) {
+                v->setProperty("lastUsed", now);
+                continue;
+            }
+
+            auto *page = v->page();
+            if (now - v->property("lastUsed").toLongLong() < limit) continue;
+            if (v->property("pinned").toBool()) continue;
+            if (page->lifecycleState() == QWebEnginePage::LifecycleState::Discarded) continue;
+            if (page->recentlyAudible()) continue;
+            if (page->recommendedState() == QWebEnginePage::LifecycleState::Active) continue;
+
+            v->setProperty("wasDiscarded", true);
+            page->setLifecycleState(QWebEnginePage::LifecycleState::Discarded);
+        }
+    });
+    sleepTimer->start(60 * 1000);
 }
 
 MainWindow::~MainWindow()
@@ -1248,7 +1292,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
     if (auto *tabs = findChild<QTabWidget *>()) {
         for (int i = 0; i < tabs->count(); ++i) {
             auto *v = qobject_cast<QWebEngineView *>(tabs->widget(i));
-            if (!v) continue;
+            if (!v || v->property("private").toBool()) continue;
             const QString url = v->url().toString();
             if (url.isEmpty() || url == "about:blank") continue;
             m_db.addlasturl(v->title(), url);
@@ -1361,24 +1405,31 @@ void MainWindow::refreshBookmarks()
 
         const QString url = e.url;
 
+        const int savedId = m_db.getHotkeybyUrl(e.url);
+        if (savedId > 0)
+            setashotkeywithid->setText(QString::number(savedId));
+
         connect(linkBtn, &QPushButton::clicked, this, [this, url]() {
             if (m_openUrl) m_openUrl(QUrl(url));
         });
 
         connect(setashotkeywithid, &QLineEdit::textChanged, this, [this, setashotkeywithid, url]() {
-            if (setashotkeywithid->text().isEmpty()) return;
+            if (setashotkeywithid->text().isEmpty()) {
+                m_db.deleteshortcut(url);
+                return;
+            }
             auto hotkeyidinput = setashotkeywithid->text();
             bool isInt = false;
             int hotkeyid = hotkeyidinput.toInt(&isInt);
             if (isInt) {
-                if (hotkeyid > 9 || hotkeyid < 0) {
-                    setashotkeywithid->setPlaceholderText("Only 0-9!");
+                if (hotkeyid > 9 || hotkeyid < 1) {
+                    setashotkeywithid->setPlaceholderText("Only 1-9!");
                     setashotkeywithid->setText("");
                 } else {
                     m_db.addHotkeyWithID(setashotkeywithid->text().toInt(), url);
                 }
             } else {
-                setashotkeywithid->setPlaceholderText("Expected int (1-10)");
+                setashotkeywithid->setPlaceholderText("Expected int (1-9)");
                 setashotkeywithid->setText("");
             }
         });
@@ -1396,5 +1447,42 @@ void MainWindow::refreshBookmarks()
         m_bookmarkLayout->addWidget(row);
     }
     m_bookmarkLayout->addStretch();
+}
+void MainWindow::checkForUpdates(bool manual)
+{
+    auto *manager = new QNetworkAccessManager(this);
+    QNetworkRequest request(QUrl("https://api.github.com/repos/Joshi7479/Porta-Browser-Desktop/releases/latest"));
+    request.setHeader(QNetworkRequest::UserAgentHeader, "Porta-Browser");
+    request.setTransferTimeout(10000);
+
+    QNetworkReply *reply = manager->get(request);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, manager, manual]() {
+        manager->deleteLater();
+
+        if (reply->error() != QNetworkReply::NoError) {
+            if (manual)
+                QMessageBox::warning(this, "Update", "Failed to check for Updates: " + reply->errorString());
+            return;
+        }
+
+        const QJsonObject release = QJsonDocument::fromJson(reply->readAll()).object();
+        QString tag = release.value("tag_name").toString();
+        if (tag.startsWith('V', Qt::CaseInsensitive))
+            tag.remove(0, 1);
+
+        const QVersionNumber latest = QVersionNumber::fromString(tag);
+        const QVersionNumber current(0, 2);
+
+        if (latest.isNull()) {
+            if (manual)
+                QMessageBox::warning(this, "Update", "Failed to fetch updates.");
+        } else if (latest > current) {
+            if (QMessageBox::question(this, "Update",
+                    "An Update is available: " + tag + "\nOpen release Page?") == QMessageBox::Yes)
+                openUrl(QUrl(release.value("html_url").toString()));
+        } else if (manual) {
+            QMessageBox::information(this, "Update", "This is the newest Version.");
+        }
+    });
 }
 

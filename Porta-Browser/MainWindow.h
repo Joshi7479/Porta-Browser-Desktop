@@ -42,6 +42,7 @@ private:
     bool savehistory = true;
     bool currentsavehistorystate = true;
     bool curreentadblockerstate = true;
+    void checkForUpdates(bool manual);
 
     QVBoxLayout *m_historyLayout = nullptr;
     QVBoxLayout *m_bookmarkLayout = nullptr;

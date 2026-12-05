@@ -62,6 +62,8 @@ public:
     double loadzoom(const QString &host);
     bool addHotkeyWithID(const int &id, const QString &url);
     QString getHotkeyURLByID(const int &id);
+    int getHotkeybyUrl(const QString &url);
+    bool deleteshortcut(QString url);
 
 private:
     QString m_connectionName;
