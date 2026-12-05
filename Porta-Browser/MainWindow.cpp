@@ -39,6 +39,9 @@
 #include "filterlists.h"
 #include <QProgressBar>
 #include <QLabel>
+#include <QStandardItemModel>
+#include <QCompleter>
+#include <QAbstractItemView>
 #include <QWebEngineFindTextResult>
 #include <QDesktopServices>
 
@@ -155,6 +158,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *searchengine = new QLineEdit(central);
     auto *closesettings = new QToolButton(central);
     auto *linedit = new QLineEdit(central);
+    auto *model = new QStandardItemModel(this);
+    auto *completer = new QCompleter(model, this);
     auto *findlinedit = new QLineEdit;
     auto *tabwidget = new QTabWidget(central);
     auto *newtab = new QToolButton(tabwidget);
@@ -187,7 +192,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *restartnow = new QToolButton(central);
     auto *adblockdescription = new QLabel("Powered by easylist.to\nAds on Youtube may show up short.\nRestart to apply.\n" ,central);
     auto *versionview = new QLabel("Porta-Browser: V0.2", central);
-    auto *shortcuts = new QLabel("Shortcuts:\nCTRL + W: Close the current tab\nCTRL + T Opens a new Tab.\nF5 / CTRL + R: Reload\nCTRL + S: Save the current page\nCTRL + 1-8: Opens the tabs 1-8\nCTRL + 9: Brings you to the newest tab\nCTRL + D: Mark / Unmark as bookmark\n\nMade by Joshi7479 in C++ with QT and QtWebEngine, based on Chromium." ,central);
+    auto *shortcuts = new QLabel("Shortcuts:\nCTRL + Shift + H: Delete history\nCTRL + arrow left / right: Go to the previous / next Tab\nCTRL + F: Search on the current page\nESC Close submenus or the search on page function\nCTRL + W / CTRL + F4: Close the current tab\nCTRL + T Opens a new Tab.\nF5 / CTRL + R: Reload\nCTRL + S: Save the current page\nCTRL + 1-8: Opens the tabs 1-8\nCTRL + 9: Brings you to the newest tab\nCTRL + D: Mark / Unmark as bookmark\n\nMade by Joshi7479 in C++ with Qt and QtWebEngine, based on Chromium." ,central);
     auto *prev = new QToolButton;
     auto *next = new QToolButton;
     auto *closeButton = new QToolButton;
@@ -217,7 +222,17 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *findShortcut = new QShortcut(QKeySequence::Find, this);
     auto *escShortcut = new QShortcut(QKeySequence(Qt::Key_Escape), findBar);
     auto *savshortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_S), this);
+    auto *closeshortcut = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+    auto *muteshortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_M), this);
+    auto *zoomIn = new QShortcut(QKeySequence::ZoomIn, this);
+    auto *zoomOut = new QShortcut(QKeySequence::ZoomOut, this);
+    auto *zoomIn2 = new QShortcut(QKeySequence(Qt::Key_Up | Qt::CTRL), this);
+    auto *zoomOut2 = new QShortcut(QKeySequence(Qt::Key_Down | Qt::CTRL), this);
+    auto *zoomReset = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_0), this);
 
+    completer->setCompletionMode(QCompleter::UnfilteredPopupCompletion);
+    completer->setCompletionRole(Qt::UserRole);
+    linedit->setCompleter(completer);
 
     progress->setRange(0, 100);
     progress->setTextVisible(false);
@@ -469,6 +484,22 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         }
     });
 
+    connect(linedit, &QLineEdit::textEdited, this, [this, model](const QString &input) {
+        model->clear();
+        const QString query = input.trimmed();
+        if (query.isEmpty()) return;
+
+        for (const auto &[url, name] : m_db.suggest(query)) {
+            auto *item = new QStandardItem(name + " - " + url);
+            item->setData(url, Qt::UserRole);
+            model->appendRow(item);
+        }
+    });
+
+    connect(completer->popup(), &QAbstractItemView::clicked, this, [linedit]() {
+        emit linedit->returnPressed();
+    });
+
     auto updateUrlBarStyle = [linedit](const QUrl &u) {
         if (u.scheme() == "http")
             linedit->setStyleSheet("QLineEdit { background: #F00000; color: white; }");
@@ -643,6 +674,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             if (i != -1) tabwidget->setTabText(i, cuttitle);
         });
 
+        connect(view, &QWebEngineView::loadFinished, this,[this, view] {
+            view->setZoomFactor(m_db.loadzoom(view->url().host()));
+        });
+
         connect(view, &QWebEngineView::urlChanged, this,
         [this, tabwidget, versionview, star, view, linedit, updateUrlBarStyle](const QUrl &u) {
             if (tabwidget->currentWidget() != view) {
@@ -780,6 +815,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             currentview->page()->setAudioMuted(newmutestate);
             mutesound->setText(newmutestate ? "🔇" : "🔊");
         }
+    });
+
+    connect(muteshortcut, &QShortcut::activated, this, [mutesound]() {
+        mutesound->click();
     });
 
     connect(searchengine, &QLineEdit::returnPressed, this, [this, searchengine]() {
@@ -1008,6 +1047,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
                 currenthotkeyurl = text2;
     });
 
+    connect(closeshortcut, &QShortcut::activated, this, [settingsBar, closesettings , closebookmarks]() {
+        if (settingsBar->isVisible()) {
+            closesettings->click();
+        } else if (closebookmarks->isVisible()) {
+            closebookmarks->click();
+        }
+    });
+
     connect(visitmeongithub, &QToolButton::clicked, this,
         [closesettings, addNewTab]() {
             (*addNewTab)(QUrl("https://github.com/Joshi7479/Porta-Browser-Desktop/releases"));
@@ -1052,6 +1099,21 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             (*addNewTab)(QUrl(t.url));
         }
     }
+
+    auto zoom = [this, tabwidget](double delta) {
+        auto *v = qobject_cast<QWebEngineView *>(tabwidget->currentWidget());
+        if (!v) return;
+        const double f = delta == 0 ? 1.0 : qBound(0.25, v->zoomFactor() + delta, 5.0);
+        v->setZoomFactor(f);
+        if (!v->url().host().isEmpty())
+            m_db.savezoom(v->url().host(), f);
+    };
+
+    connect(zoomIn, &QShortcut::activated, this, [zoom] { zoom(0.1); });
+    connect(zoomOut, &QShortcut::activated, this, [zoom] { zoom(-0.1); });
+    connect(zoomIn2, &QShortcut::activated, this, [zoom] { zoom(0.1); });
+    connect(zoomOut2, &QShortcut::activated, this, [zoom] { zoom(-0.1); });
+    connect(zoomReset, &QShortcut::activated, this, [zoom] { zoom(0); });
 }
 
 MainWindow::~MainWindow()
@@ -1203,8 +1265,4 @@ void MainWindow::refreshBookmarks()
         m_bookmarkLayout->addWidget(row);
     }
     m_bookmarkLayout->addStretch();
-}
-
-template<typename>
-constexpr auto MainWindow::qt_create_metaobjectdata() {
 }

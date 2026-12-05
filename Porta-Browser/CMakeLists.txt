@@ -1,8 +1,9 @@
 cmake_minimum_required(VERSION 3.21)
-project(Porta-Browser VERSION 0.2.1 LANGUAGES CXX)
+project(Porta-Browser VERSION 0.2.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
@@ -51,10 +52,10 @@ install(FILES porta-browser.png
 set(CPACK_PACKAGE_NAME "porta-browser")
 set(CPACK_PACKAGE_VENDOR "Joshi7479")
 set(CPACK_PACKAGE_CONTACT "Joshi7479@proton.me")
-set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Just. Simple. Browsing. A Browser, build to be fast.")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Just. Simple. Browsing. A browser build to be fast.")
 set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
 set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
-set(CPACK_GENERATOR "RPM;TGZ")
+set(CPACK_GENERATOR "DEB;RPM;TGZ")
 
 set(CPACK_DEBIAN_PACKAGE_NAME "porta-browser")
 set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE "amd64")

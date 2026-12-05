@@ -57,6 +57,9 @@ public:
     QList<LastTabs> loadlasttabs();
     bool deletealllasttabs();
     bool deletelasttab(QString url);
+    QList<QPair<QString, QString>> suggest(const QString &text);
+    void savezoom(const QString &host, double factor);
+    double loadzoom(const QString &host);
 
 private:
     QString m_connectionName;

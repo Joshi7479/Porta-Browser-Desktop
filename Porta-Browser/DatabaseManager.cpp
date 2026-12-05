@@ -117,6 +117,12 @@ bool DatabaseManager::createTables()
         return false;
                 }
 
+    if (!q.exec("CREATE TABLE IF NOT EXISTS zoom ("
+            "host TEXT PRIMARY KEY, factor REAL NOT NULL)")) {
+        qWarning() << q.lastError().text();
+        return false;
+            }
+
     return true;
 }
 
@@ -566,4 +572,53 @@ bool DatabaseManager::bookmarkExists(const QString &url) {
         return false;
     }
     return q.next();
+}
+QList<QPair<QString, QString>> DatabaseManager::suggest(const QString &text)
+{
+    QList<QPair<QString, QString>> result;
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+    if (!db.isOpen()) return result;
+
+    QSqlQuery q(db);
+    if (!q.prepare(R"sql(
+            SELECT url, MAX(name) FROM (
+                SELECT url, name, 1 AS w FROM history
+                UNION ALL
+                SELECT url, name, 5 AS w FROM bookmarks
+            )
+            WHERE instr(lower(url || ' ' || name), lower(:q)) > 0
+            GROUP BY url
+            ORDER BY SUM(w) DESC
+            LIMIT 8
+        )sql")) {
+        qWarning() << "suggest prepare:" << q.lastError().text();
+        return result;
+    }
+
+    q.bindValue(":q", text);
+    if (!q.exec()) {
+        qWarning() << "suggest exec:" << q.lastError().text();
+        return result;
+    }
+
+    while (q.next())
+        result.append({ q.value(0).toString(), q.value(1).toString() });
+    return result;
+}
+void DatabaseManager::savezoom(const QString &host, double factor)
+{
+    QSqlQuery q(QSqlDatabase::database(m_connectionName));
+    q.prepare("INSERT INTO zoom (host, factor) VALUES (:h, :f) "
+              "ON CONFLICT(host) DO UPDATE SET factor = excluded.factor");
+    q.bindValue(":h", host);
+    q.bindValue(":f", factor);
+    q.exec();
+}
+
+double DatabaseManager::loadzoom(const QString &host)
+{
+    QSqlQuery q(QSqlDatabase::database(m_connectionName));
+    q.prepare("SELECT factor FROM zoom WHERE host = :h");
+    q.bindValue(":h", host);
+    return q.exec() && q.next() ? q.value(0).toDouble() : 1.0;
 }
