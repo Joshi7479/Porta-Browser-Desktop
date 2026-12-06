@@ -36,9 +36,18 @@ Screenshots:
 
 <img width="2050" height="1164" alt="Screenshot_20261122_112311" src="https://github.com/user-attachments/assets/82e90825-6ade-4e8b-95af-4fc684432be8" />
 
-<img width="2050" height="1164" alt="Screenshot_20261122_112357" src="https://github.com/user-attachments/assets/84effe2a-634d-4ed9-b1eb-ce85789e50b3" />
+With adblocker:
+<img width="2050" height="1210" alt="Screenshot_20261206_175610" src="https://github.com/user-attachments/assets/34a69c8b-57f5-4641-a1d6-41ed00ed14c6" />
 
-<img width="2050" height="1164" alt="Screenshot_20261122_112516" src="https://github.com/user-attachments/assets/8e66ef45-297a-478d-8de5-59f0b18b1d4a" />
+vs without adblocker:
+<img width="2050" height="1210" alt="Screenshot_20261206_175759" src="https://github.com/user-attachments/assets/908c7892-4dfb-4df2-b207-afd7f0ff93f9" />
+
+History:
+<img width="2050" height="1210" alt="Screenshot_20261206_175955" src="https://github.com/user-attachments/assets/b6b691bf-ed70-4373-b7c9-4c521eee8f25" />
+
+Settings:
+<img width="2050" height="1210" alt="Screenshot_20261206_175941" src="https://github.com/user-attachments/assets/e45a7097-0945-4590-98fd-3d13c609a78f" />
+
 
 Adblocker powered by easylist.to.
 Made by Joshi7479 in C++ with QT.
