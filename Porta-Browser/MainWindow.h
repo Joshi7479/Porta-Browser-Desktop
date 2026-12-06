@@ -12,6 +12,7 @@
 
 #include "DatabaseManager.h"
 
+class AdBlocker;
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
@@ -19,6 +20,7 @@ public:
     ~MainWindow() override;
     void openUrl(const QUrl &url);
     void saveCurrentPage();
+    int blockedads = 0;
 
 protected:
     bool eventFilter(QObject *obj, QEvent *event) override;
@@ -47,7 +49,7 @@ private:
     QString currentprimarycolor = "#000000";
     QString currentsecondarycolor = "#0050F0";
     QString currenttextcolor = "#FFFFFF";
-
+    AdBlocker *m_adBlocker = nullptr;
     QVBoxLayout *m_historyLayout = nullptr;
     QVBoxLayout *m_bookmarkLayout = nullptr;
     QWebEngineProfile *m_profile = nullptr;

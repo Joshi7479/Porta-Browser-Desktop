@@ -174,10 +174,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     }
     curreentadblockerstate = m_db.loadadblockstate();
     if (curreentadblockerstate) {
-        auto *blocker = new AdBlocker(m_profile);
-        blocker->loadList(dir + "/easylist.txt");
-        blocker->loadList(dir + "/easyprivacy.txt");
-        blocker->install(m_profile);
+        m_adBlocker = new AdBlocker(this);
+        m_adBlocker->loadList(dir + "/easylist.txt");
+        m_adBlocker->loadList(dir + "/easyprivacy.txt");
+        m_adBlocker->install(m_profile);
         updateFilterLists(dir, this);
         qWarning() << "Adblocker activated";
     } else {
@@ -199,6 +199,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     const QList<LastTabs> entries = m_db.loadlasttabs();
 
     bool oldadblockstate = m_db.loadadblockstate();
+
+    int savedblockcount = m_db.getadBlockCount(1);
 
     auto *central = new QWidget(this);
     auto *progress = new QProgressBar(central);
@@ -241,6 +243,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *visitmeongithub = new QToolButton(central);
     auto *savehistorybutton = new QCheckBox("Enable History" ,central);
     auto *enableadblockerbutton = new QCheckBox("Enable Adblocker" ,central);
+    auto *adblockcount = new QLabel(central);
     auto *restartnow = new QToolButton(central);
     auto *adblockdescription = new QLabel("Powered by easylist.to\nAds on Youtube may show up short.\nRestart to apply.\n" ,central);
     auto *shortcuts = new QLabel("Shortcuts:\nCTRL + Shift + N: Opens a new private tab\nCTRL + Shift + Your number (Set it in the bookmark-menu): Opens the webside you have chosen\nCTRL + Shift + H: Delete history\nCTRL + arrow left / right: Go to the previous / next Tab\nCTRL + F: Search on the current page\nESC Close submenus or the search on page function\nCTRL + W / CTRL + F4: Close the current tab\nCTRL + T Opens a new Tab\nF5 / CTRL + R: Reload\nCTRL + S: Save the current page\nCTRL + 1-8: Opens the tabs 1-8\nCTRL + 9: Brings you to the newest tab\nCTRL + D: Mark / Unmark as bookmark\n\nMade by Joshi7479 in C++ with Qt and QtWebEngine, based on Chromium." ,central);
@@ -398,6 +401,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     layout->addWidget(color);
     layout->addWidget(enableadblockerbutton);
     layout->addWidget(adblockdescription);
+    layout->addWidget(adblockcount);
     layout->addWidget(disabletabrestoring);
     layout->addWidget(disabletabrestoringdescription);
     layout->addWidget(invertlayoutbutton);
@@ -419,6 +423,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     disabletabrestoringdescription->hide();
     disableclosedescription->hide();
     hotkeywithiddescription->hide();
+    adblockcount->hide();
 
     findLayout->setContentsMargins(0, 0, 0, 0);
     findLayout->setSpacing(2);
@@ -1103,7 +1108,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         progress->hide();
     });
 
-    connect(settingsbutton, &QToolButton::clicked, this, [this, lightmode, darkmode, adblockdescription, color, colornumber,invertlayoutdescription ,disableclosedescription ,disabletabrestoringdescription , tabwidget, shortcuts, progress, enableadblockerbutton, disabletabrestoring, linedit, visitmeongithub, savehistorybutton, closesettings, deletehistory, searchengine, invertlayoutbutton, resetallcookies, disableclosebutton, closebookmarks, hotkeyurledit, settingsBar, historyScroll]() {
+    connect(settingsbutton, &QToolButton::clicked, this, [this, lightmode, savedblockcount, adblockcount, darkmode, adblockdescription, color, colornumber,invertlayoutdescription ,disableclosedescription ,disabletabrestoringdescription , tabwidget, shortcuts, progress, enableadblockerbutton, disabletabrestoring, linedit, visitmeongithub, savehistorybutton, closesettings, deletehistory, searchengine, invertlayoutbutton, resetallcookies, disableclosebutton, closebookmarks, hotkeyurledit, settingsBar, historyScroll]() {
+
         visitmeongithub->show();
         darkmode->show();
         lightmode->show();
@@ -1131,6 +1137,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         invertlayoutdescription->show();
         disabletabrestoringdescription->show();
         disableclosedescription->show();
+        m_db.saveadblockcount(savedblockcount + m_adBlocker->blockedCount());
+        adblockcount->setText(tr("Blocked ad & tracker requests: %1").arg(savedblockcount + m_adBlocker->blockedCount()));
+        adblockcount->show();
     });
 
     connect(bookmarkbutton, &QToolButton::clicked, this, [this, disabletabrestoring, hotkeywithiddescription, restartnow, enableadblockerbutton, tabwidget, savehistorybutton, visitmeongithub, deletehistory, invertlayoutbutton, closebookmarks, disableclosebutton, resetallcookies, linedit, closesettings, settingsBar, bookmarkContent, bookmarkscroll]() {
@@ -1222,9 +1231,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     });
 
     connect(closesettings, &QToolButton::clicked, this,
-            [this, searchengine, lightmode, darkmode, restartnow, hotkeybutton, color, colornumber, hotkeywithiddescription, shortcuts, closesettings, adblockdescription ,invertlayoutdescription ,disableclosedescription ,disabletabrestoringdescription , enableadblockerbutton, disabletabrestoring, invertlayoutbutton, disableclosebutton, rightcorner, leftcorner, tabwidget, linedit, hotkeyurledit, settingsBar, bookmarkscroll, historyScroll]() {
+            [this, searchengine, lightmode, darkmode, restartnow, adblockcount, hotkeybutton, color, colornumber, hotkeywithiddescription, shortcuts, closesettings, adblockdescription ,invertlayoutdescription ,disableclosedescription ,disabletabrestoringdescription , enableadblockerbutton, disabletabrestoring, invertlayoutbutton, disableclosebutton, rightcorner, leftcorner, tabwidget, linedit, hotkeyurledit, settingsBar, bookmarkscroll, historyScroll]() {
                 darkmode->show();
                 lightmode->show();
+                adblockcount->hide();
                 hotkeywithiddescription->hide();
                 searchengine->hide();
                 restartnow->hide();
@@ -1466,6 +1476,10 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 void MainWindow::closeEvent(QCloseEvent *event)
 {
     m_db.deletealllasttabs();
+
+    int savedadblockcount = m_db.getadBlockCount(1);
+    savedadblockcount += m_adBlocker->blockedCount();
+    m_db.saveadblockcount(savedadblockcount);
 
     if (auto *tabs = findChild<QTabWidget *>()) {
         for (int i = 0; i < tabs->count(); ++i) {

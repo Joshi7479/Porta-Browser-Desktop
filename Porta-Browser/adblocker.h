@@ -1,8 +1,5 @@
-//
-// Created by joshua on 03.12.26.
-//
-
 #pragma once
+#include <atomic>
 #include <QHash>
 #include <QSet>
 #include <QStringList>
@@ -15,16 +12,19 @@ class AdBlocker : public QWebEngineUrlRequestInterceptor
 {
     Q_OBJECT
 public:
-    using QWebEngineUrlRequestInterceptor::QWebEngineUrlRequestInterceptor;
+    explicit AdBlocker(QObject *parent = nullptr)
+        : QWebEngineUrlRequestInterceptor(parent) {}
 
     bool loadList(const QString &path);
     void install(QWebEngineProfile *profile);
     void interceptRequest(QWebEngineUrlRequestInfo &info) override;
+    int blockedCount() const { return m_blockedCount.load(); }
 
 private:
     bool shouldBlock(const QUrl &url, const QUrl &firstParty) const;
     void injectCosmeticFilter(QWebEngineProfile *profile) const;
 
+    std::atomic<int> m_blockedCount{0};
     QSet<QString> m_blocked;
     QSet<QString> m_blockedThirdParty;
     QSet<QString> m_allowed;
@@ -32,4 +32,3 @@ private:
     QStringList m_genericSelectors;
     QHash<QString, QStringList> m_domainSelectors;
 };
-

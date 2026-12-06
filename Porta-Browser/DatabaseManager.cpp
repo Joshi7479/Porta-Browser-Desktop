@@ -66,6 +66,13 @@ bool DatabaseManager::createTables()
         return false;
         }
 
+    if (!q.exec("CREATE TABLE IF NOT EXISTS adblockcount ("
+        "id INTEGER PRIMARY KEY CHECK (id = 1), "
+        "count INTEGER NOT NULL DEFAULT 0)")) {
+        qWarning() << q.lastError().text();
+        return false;
+        }
+
     if (!q.exec("CREATE TABLE IF NOT EXISTS disabletabrestoring ("
         "id INTEGER PRIMARY KEY CHECK (id = 1), "
         "disabletabrestoring BOOLEAN NOT NULL DEFAULT 0)")) {
@@ -258,6 +265,41 @@ QString DatabaseManager::getHotkeyURLByID(const int &id)
     }
     return q.next() ? q.value(0).toString() : QString();
 }
+
+int DatabaseManager::getadBlockCount(const int &id)
+{
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+    if (!db.isOpen()) return -1;
+
+    QSqlQuery q(db);
+    q.prepare("SELECT count FROM adblockcount WHERE id = :id");
+    q.bindValue(":id", id);
+
+    if (!q.exec()) {
+        qWarning() << q.lastError().text();
+        return -1;
+    }
+    return q.next() ? q.value(0).toInt() : int();
+}
+
+bool DatabaseManager::saveadblockcount(const int &count)
+{
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+    if (!db.isOpen()) return false;
+
+    QSqlQuery q(db);
+    q.prepare("INSERT INTO adblockcount (id, count) "
+              "VALUES (1, :count) "
+              "ON CONFLICT(id) DO UPDATE SET count = excluded.count");
+    q.bindValue(":count", count);
+
+    if (!q.exec()) {
+        qWarning() << q.lastError().text();
+        return false;
+    }
+    return true;
+}
+
 
 int DatabaseManager::getHotkeybyUrl(const QString &url)
 {

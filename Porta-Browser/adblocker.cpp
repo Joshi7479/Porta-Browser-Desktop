@@ -1,4 +1,5 @@
 #include "adblocker.h"
+#include "MainWindow.h"
 
 #include <QFile>
 #include <QJsonArray>
@@ -58,7 +59,7 @@ bool AdBlocker::loadList(const QString &path)
         const auto hash = line.indexOf("##");
         if (hash >= 0) {
             const QString selector = line.sliced(hash + 2);
-            if (selector.startsWith('+'))          // Scriptlets
+            if (selector.startsWith('+'))
                 continue;
             if (hash == 0) {
                 m_genericSelectors << selector;
@@ -96,6 +97,7 @@ bool AdBlocker::shouldBlock(const QUrl &url, const QUrl &firstParty) const
     if (matchesDomain(m_allowed, host))
         return false;
     if (matchesDomain(m_blocked, host))
+
         return true;
     if (baseDomain(host) != baseDomain(firstParty.host())
         && matchesDomain(m_blockedThirdParty, host))
@@ -116,8 +118,10 @@ void AdBlocker::interceptRequest(QWebEngineUrlRequestInfo &info)
     if (info.resourceType() == QWebEngineUrlRequestInfo::ResourceTypeMainFrame)
         return;
 
-    if (shouldBlock(info.requestUrl(), info.firstPartyUrl()))
+    if (shouldBlock(info.requestUrl(), info.firstPartyUrl())) {
         info.block(true);
+        ++m_blockedCount;
+    }
 }
 
 void AdBlocker::injectCosmeticFilter(QWebEngineProfile *profile) const

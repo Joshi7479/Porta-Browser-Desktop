@@ -66,6 +66,8 @@ public:
     bool deleteshortcut(QString url);
     bool addColor(const int &id, const QString &color);
     QString getColorById(const int &id);
+    int getadBlockCount(const int &id);
+    bool saveadblockcount(const int &count);
 
 private:
     QString m_connectionName;
