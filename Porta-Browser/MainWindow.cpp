@@ -204,6 +204,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *progress = new QProgressBar(central);
     auto *layout = new QVBoxLayout(central);
     auto *searchengine = new QLineEdit(central);
+    auto *colornumber = new QLineEdit(central);
+    auto *color = new QLineEdit(central);
     auto *closesettings = new QToolButton(central);
     auto *linedit = new QLineEdit(central);
     auto *model = new QStandardItemModel(this);
@@ -303,10 +305,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     rightlayout->addWidget(star);
     rightlayout->addWidget(menubutton);
     rightlayout->addWidget(settingsbutton);
-    qApp->setStyleSheet(
-        "QLineEdit { color: #00F0F0; border-color: transparent}"
-        "QToolButton { color: #00F0F0; border-color: transparent}"
-    );
 
     leftlayout->addWidget(goback);
     leftlayout->addWidget(reload);
@@ -329,6 +327,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     goback->setText("<");
     reload->setText("⟳");
     goforward->setText(">");
+    colornumber->setPlaceholderText("Which color do you wan´t to change? 1: Primary, 2: Secondary, 3: Text");
+    color->setPlaceholderText("Hex code for the color you want.");
     restartnow->setText("Restart now to apply");
     deletehistory->setText("Delete the history");
     resetallcookies->setText("Delete all cookies");
@@ -339,8 +339,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     settingsbutton->setText("⚙️");
 
     tabwidget->setTabsClosable(true);
-    tabwidget->setStyleSheet(
-        "QTabWidget {border-width::15px; border-color: #000000}");
     tabwidget->setMovable(true);
 
     searchengine->setPlaceholderText("Search-Engine");
@@ -390,6 +388,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     layout->addWidget(tabwidget, 1);
     layout->addWidget(searchengine);
     layout->addWidget(hotkeyurledit);
+    layout->addWidget(colornumber);
+    layout->addWidget(color);
     layout->addWidget(enableadblockerbutton);
     layout->addWidget(adblockdescription);
     layout->addWidget(disabletabrestoring);
@@ -432,6 +432,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     hotkeyurledit->hide();
     historyScroll->hide();
     restartnow->hide();
+    color->hide();
+    colornumber->hide();
+
     if (currenthotkeyurl == "empty") {
         hotkeybutton->hide();
     } else {
@@ -447,6 +450,69 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     disabletabrestoring->setChecked(disabletabrestoringstate);
     disableclosestate = m_db.loaddisableclosestate();
     disableclosebutton->setChecked(disableclosestate);
+
+    QString savedprimarycolor = m_db.getColorById(1);
+    QString savedsecondarycolor = m_db.getColorById(2);
+    QString savedtextcolor = m_db.getColorById(3);
+
+    if (savedprimarycolor != "") {
+        currentprimarycolor = savedprimarycolor;
+    }
+
+    if (savedsecondarycolor != "") {
+        currentsecondarycolor = savedsecondarycolor;
+    }
+
+    if (savedtextcolor != "") {
+        currenttextcolor = savedtextcolor;
+    }
+
+    auto applyStyle = [this]() {
+        const QString style = QString(
+        "QToolButton {"
+            "background-color: %1;"
+            "color: %3;"
+            "border: 2px solid %2;"
+            "border-radius: 8px;"
+            "padding: 2px;"
+            "}"
+            "QTabBar::tab {"
+            "background: %1;"
+            "color: %3;"
+            "padding: 6px 10px;"
+            "border: 2px solid %1;"
+            "border-top-left-radius: 6px;"
+            "border-top-right-radius: 6px;"
+            "}"
+            "QTabBar::tab:selected {"
+            "border-color: %2;"
+            "border-top: 3px solid %2;"
+            "}"
+            "QTabBar::tab:!selected {"
+            "margin-top: 2px;"
+            "}"
+            "QToolButton:hover {"
+            "border-color: %3;"
+            "}"
+            "QLineEdit {"
+            "background-color: %1;"
+            "color: %3;"
+            "border: 2px solid %2;"
+            "border-radius: 8px;"
+            "}").arg(currentprimarycolor, currentsecondarycolor, currenttextcolor);
+        qApp->setStyleSheet(style);
+    };
+
+    applyStyle();
+
+    const QList<QToolButton *> iconButtons = {
+        goback, reload, goforward, closeall, newtab,
+        mutesound, bookmarkbutton, hotkeybutton, star, menubutton, settingsbutton
+    };
+    for (auto *b : iconButtons) {
+        b->setFixedSize(32, 32);
+        b->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    }
 
     tabwidget->setCornerWidget(nullptr, Qt::TopLeftCorner);
     tabwidget->setCornerWidget(nullptr, Qt::TopRightCorner);
@@ -558,7 +624,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     auto updateUrlBarStyle = [linedit](const QUrl &u) {
         if (u.scheme() == "http")
-            linedit->setStyleSheet("QLineEdit { background: #F00000; color: white; }");
+            linedit->setStyleSheet("QLineEdit { border-color: #F00000; color: white; }");
         else
             linedit->setStyleSheet("");
     };
@@ -656,6 +722,37 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(savehistorybutton, &QCheckBox::clicked, this, [this](bool checked) {
         m_db.savesavehistorystate(checked);
         currentsavehistorystate = checked;
+    });
+
+    connect(colornumber, &QLineEdit::textEdited, this, [this, colornumber](const QString &input) {
+        bool isInt = false;
+        int number = input.toInt(&isInt);
+        if (number < 1 || number > 3 || !isInt) {
+            colornumber->setText("");
+            colornumber->setPlaceholderText("Please insert a valid number between 1 and 3");
+            return;
+        }
+        currentcolorid = number;
+    });
+
+    connect(color, &QLineEdit::returnPressed, this, [this, color, applyStyle]() {
+        QString colorhex = color->text().trimmed();
+        if (!colorhex.startsWith('#'))
+            colorhex = "#" + colorhex;
+
+        if (colorhex.length() != 7 || !QColor::isValidColorName(colorhex)) {
+            color->clear();
+            color->setPlaceholderText("Please enter a valid Hex code (e.g. #000000 or 000000)");
+            return;
+        }
+
+        m_db.addColor(currentcolorid, colorhex);
+
+        if (currentcolorid == 1) currentprimarycolor = colorhex;
+        else if (currentcolorid == 2) currentsecondarycolor = colorhex;
+        else if (currentcolorid == 3) currenttextcolor = colorhex;
+
+        applyStyle();
     });
 
     connect(enableadblockerbutton, &QCheckBox::clicked, this, [this, restartnow, oldadblockstate](bool checked) {
@@ -930,8 +1027,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         progress->hide();
     });
 
-    connect(settingsbutton, &QToolButton::clicked, this, [this, adblockdescription ,invertlayoutdescription ,disableclosedescription ,disabletabrestoringdescription , tabwidget, shortcuts, progress, enableadblockerbutton, disabletabrestoring, linedit, visitmeongithub, savehistorybutton, closesettings, deletehistory, searchengine, invertlayoutbutton, resetallcookies, disableclosebutton, closebookmarks, hotkeyurledit, settingsBar, historyScroll]() {
+    connect(settingsbutton, &QToolButton::clicked, this, [this, adblockdescription, color, colornumber,invertlayoutdescription ,disableclosedescription ,disabletabrestoringdescription , tabwidget, shortcuts, progress, enableadblockerbutton, disabletabrestoring, linedit, visitmeongithub, savehistorybutton, closesettings, deletehistory, searchengine, invertlayoutbutton, resetallcookies, disableclosebutton, closebookmarks, hotkeyurledit, settingsBar, historyScroll]() {
         visitmeongithub->show();
+        color->show();
+        colornumber->show();
         savehistorybutton->hide();
         enableadblockerbutton->show();
         deletehistory->hide();
@@ -1045,7 +1144,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     });
 
     connect(closesettings, &QToolButton::clicked, this,
-            [this, searchengine, restartnow, hotkeybutton, hotkeywithiddescription, shortcuts, closesettings, adblockdescription ,invertlayoutdescription ,disableclosedescription ,disabletabrestoringdescription , enableadblockerbutton, disabletabrestoring, invertlayoutbutton, disableclosebutton, rightcorner, leftcorner, tabwidget, linedit, hotkeyurledit, settingsBar, bookmarkscroll, historyScroll]() {
+            [this, searchengine, restartnow, hotkeybutton, color, colornumber, hotkeywithiddescription, shortcuts, closesettings, adblockdescription ,invertlayoutdescription ,disableclosedescription ,disabletabrestoringdescription , enableadblockerbutton, disabletabrestoring, invertlayoutbutton, disableclosebutton, rightcorner, leftcorner, tabwidget, linedit, hotkeyurledit, settingsBar, bookmarkscroll, historyScroll]() {
 
                 hotkeywithiddescription->hide();
                 searchengine->hide();
@@ -1066,6 +1165,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
                 invertlayoutdescription->hide();
                 disabletabrestoringdescription->hide();
                 disableclosedescription->hide();
+                color->hide();
+                colornumber->hide();
                 currenthotkeyurl = hotkeyurledit->text();
                 m_db.savehotkey(currenthotkeyurl);
                 if (currenthotkeyurl == "empty") {

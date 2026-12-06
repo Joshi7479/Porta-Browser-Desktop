@@ -43,6 +43,10 @@ private:
     bool currentsavehistorystate = true;
     bool curreentadblockerstate = true;
     void checkForUpdates(bool manual);
+    int currentcolorid = 1;
+    QString currentprimarycolor = "#00F0F0";
+    QString currentsecondarycolor = "#0000F0";
+    QString currenttextcolor = "#FFFFFF";
 
     QVBoxLayout *m_historyLayout = nullptr;
     QVBoxLayout *m_bookmarkLayout = nullptr;

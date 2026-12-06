@@ -116,6 +116,13 @@ bool DatabaseManager::createTables()
         return false;
                 }
 
+    if (!q.exec("CREATE TABLE IF NOT EXISTS colors ("
+                "id INTEGER PRIMARY KEY, "
+                "color TEXT NOT NULL)")) {
+        qWarning() << q.lastError().text();
+        return false;
+                }
+
     if (!q.exec("CREATE TABLE IF NOT EXISTS lasttabs ("
                 "id INTEGER PRIMARY KEY AUTOINCREMENT, "
                 "name TEXT NOT NULL, "
@@ -200,6 +207,40 @@ bool DatabaseManager::addHotkeyWithID(const int &id, const QString &url)
         return false;
     }
     return true;
+}
+
+bool DatabaseManager::addColor(const int &id, const QString &color)
+{
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+    if (!db.isOpen()) return false;
+
+    QSqlQuery q(db);
+    q.prepare("INSERT INTO colors (id, color) VALUES (:id, :color) "
+          "ON CONFLICT(id) DO UPDATE SET color = excluded.color");
+    q.bindValue(":id", id);
+    q.bindValue(":color", color);
+
+    if (!q.exec()) {
+        qWarning() << q.lastError().text();
+        return false;
+    }
+    return true;
+}
+
+QString DatabaseManager::getColorById(const int &id)
+{
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+    if (!db.isOpen()) return QString();
+
+    QSqlQuery q(db);
+    q.prepare("SELECT color FROM colors WHERE id = :id");
+    q.bindValue(":id", id);
+
+    if (!q.exec()) {
+        qWarning() << q.lastError().text();
+        return QString();
+    }
+    return q.next() ? q.value(0).toString() : QString();
 }
 
 QString DatabaseManager::getHotkeyURLByID(const int &id)

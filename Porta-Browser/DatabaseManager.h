@@ -64,6 +64,8 @@ public:
     QString getHotkeyURLByID(const int &id);
     int getHotkeybyUrl(const QString &url);
     bool deleteshortcut(QString url);
+    bool addColor(const int &id, const QString &color);
+    QString getColorById(const int &id);
 
 private:
     QString m_connectionName;
