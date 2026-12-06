@@ -11,6 +11,7 @@
 #include <QCloseEvent>
 
 #include "DatabaseManager.h"
+#include "adblocker.h"
 
 class AdBlocker;
 class MainWindow : public QMainWindow {
@@ -54,6 +55,10 @@ private:
     QVBoxLayout *m_bookmarkLayout = nullptr;
     QWebEngineProfile *m_profile = nullptr;
     DatabaseManager m_db;
+    int m_savedBlockCount = 0;
+    int totalBlocked() const {
+        return m_savedBlockCount + (m_adBlocker ? m_adBlocker->blockedCount() : 0);
+    }
 };
 
 #endif // PORTA_BROWSER_MAINWINDOW_H

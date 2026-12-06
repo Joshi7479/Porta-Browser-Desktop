@@ -200,7 +200,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     bool oldadblockstate = m_db.loadadblockstate();
 
-    int savedblockcount = m_db.getadBlockCount(1);
+    m_savedBlockCount = m_db.getadBlockCount(1);
 
     auto *central = new QWidget(this);
     auto *progress = new QProgressBar(central);
@@ -240,6 +240,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *closebookmarks = new QToolButton(central);
     auto *mutesound = new QToolButton(tabwidget);
     auto *deletehistory = new QToolButton(central);
+    auto *resetadblockcount = new QToolButton(central);
     auto *visitmeongithub = new QToolButton(central);
     auto *savehistorybutton = new QCheckBox("Enable History" ,central);
     auto *enableadblockerbutton = new QCheckBox("Enable Adblocker" ,central);
@@ -319,6 +320,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     leftlayout->setContentsMargins(0, 0, 0, 0);
     leftlayout->setSpacing(2);
 
+    resetadblockcount->setText("Reset Adblockcounter");
     darkmode->setText("Reset colors (Dark Theme)");
     lightmode->setText("Reset colors (Light Theme)");
     visitmeongithub->setText("Check for Updates");
@@ -361,6 +363,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     settingsBarLayout->addStretch();
     settingsBarLayout->addWidget(lightmode);
     settingsBarLayout->addWidget(darkmode);
+    settingsBarLayout->addWidget(resetadblockcount);
     settingsBarLayout->addWidget(hotkeywithiddescription);
     settingsBarLayout->addWidget(savehistorybutton);
     settingsBarLayout->addWidget(resetallcookies);
@@ -614,6 +617,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         m_db.addColor(2, currentsecondarycolor);
         m_db.addColor(3, currenttextcolor);
         applyStyle();
+    });
+
+    connect(resetadblockcount, &QToolButton::clicked, this, [this, adblockcount]() {
+        m_savedBlockCount = 0;
+        if (m_adBlocker) m_adBlocker->resetCount();
+        m_db.saveadblockcount(0);
+        adblockcount->setText(tr("Blocked ad & tracker requests: %1").arg(0));
     });
 
     connect(lightmode, &QToolButton::clicked, this, [this, applyStyle]() {
@@ -1108,7 +1118,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         progress->hide();
     });
 
-    connect(settingsbutton, &QToolButton::clicked, this, [this, lightmode, savedblockcount, adblockcount, darkmode, adblockdescription, color, colornumber,invertlayoutdescription ,disableclosedescription ,disabletabrestoringdescription , tabwidget, shortcuts, progress, enableadblockerbutton, disabletabrestoring, linedit, visitmeongithub, savehistorybutton, closesettings, deletehistory, searchengine, invertlayoutbutton, resetallcookies, disableclosebutton, closebookmarks, hotkeyurledit, settingsBar, historyScroll]() {
+    connect(settingsbutton, &QToolButton::clicked, this, [this, lightmode, adblockcount, darkmode, adblockdescription, color, colornumber,invertlayoutdescription ,disableclosedescription ,disabletabrestoringdescription , tabwidget, shortcuts, progress, enableadblockerbutton, disabletabrestoring, linedit, visitmeongithub, savehistorybutton, closesettings, deletehistory, searchengine, invertlayoutbutton, resetallcookies, disableclosebutton, closebookmarks, hotkeyurledit, settingsBar, historyScroll]() {
 
         visitmeongithub->show();
         darkmode->show();
@@ -1137,8 +1147,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         invertlayoutdescription->show();
         disabletabrestoringdescription->show();
         disableclosedescription->show();
-        m_db.saveadblockcount(savedblockcount + m_adBlocker->blockedCount());
-        adblockcount->setText(tr("Blocked ad & tracker requests: %1").arg(savedblockcount + m_adBlocker->blockedCount()));
+        adblockcount->setText(tr("Blocked ad & tracker requests: %1").arg(totalBlocked()));
         adblockcount->show();
     });
 
@@ -1477,9 +1486,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
 {
     m_db.deletealllasttabs();
 
-    int savedadblockcount = m_db.getadBlockCount(1);
-    savedadblockcount += m_adBlocker->blockedCount();
-    m_db.saveadblockcount(savedadblockcount);
+    m_db.saveadblockcount(totalBlocked());
 
     if (auto *tabs = findChild<QTabWidget *>()) {
         for (int i = 0; i < tabs->count(); ++i) {

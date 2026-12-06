@@ -19,6 +19,7 @@ public:
     void install(QWebEngineProfile *profile);
     void interceptRequest(QWebEngineUrlRequestInfo &info) override;
     int blockedCount() const { return m_blockedCount.load(); }
+    void resetCount() { m_blockedCount = 0; }
 
 private:
     bool shouldBlock(const QUrl &url, const QUrl &firstParty) const;
