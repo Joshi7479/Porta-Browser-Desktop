@@ -223,6 +223,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *leftcorner = new QWidget(tabwidget);
     auto *leftlayout = new QHBoxLayout(leftcorner);
     auto *star = new QToolButton(tabwidget);
+    auto *darkmode = new QToolButton(central);
+    auto *lightmode = new QToolButton(central);
     auto *bookmarkbutton = new QToolButton(tabwidget);
     auto *disableclosebutton = new QCheckBox("Keep open when closing last tab", central);
     auto *disableclosedescription = new QLabel("If disabled, after you close the last tab, the browser closes.\n", central);
@@ -314,6 +316,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     leftlayout->setContentsMargins(0, 0, 0, 0);
     leftlayout->setSpacing(2);
 
+    darkmode->setText("Reset colors (Dark Theme)");
+    lightmode->setText("Reset colors (Light Theme)");
     visitmeongithub->setText("Check for Updates");
     bookmarkbutton->setText("📚");
     mutesound->setText("🔊");
@@ -338,7 +342,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     closeButton->setText("✕");
     settingsbutton->setText("⚙️");
 
-    tabwidget->setTabsClosable(true);
+    tabwidget->setTabsClosable(false);
     tabwidget->setMovable(true);
 
     searchengine->setPlaceholderText("Search-Engine");
@@ -352,6 +356,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     settingsBarLayout->setContentsMargins(0, 0, 0, 0);
     settingsBarLayout->setSpacing(2);
     settingsBarLayout->addStretch();
+    settingsBarLayout->addWidget(lightmode);
+    settingsBarLayout->addWidget(darkmode);
     settingsBarLayout->addWidget(hotkeywithiddescription);
     settingsBarLayout->addWidget(savehistorybutton);
     settingsBarLayout->addWidget(resetallcookies);
@@ -467,7 +473,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         currenttextcolor = savedtextcolor;
     }
 
-    auto applyStyle = [this]() {
+    auto applyStyle = [this, darkmode, lightmode]() {
         const QString style = QString(
         "QToolButton {"
             "background-color: %1;"
@@ -479,8 +485,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             "QTabBar::tab {"
             "background: %1;"
             "color: %3;"
-            "padding: 6px 10px;"
-            "border: 2px solid %1;"
+            "padding: 6px 6px 6px 20px;"
+            "border: none;"
+            "border-top: 3px solid %1;"
             "border-top-left-radius: 6px;"
             "border-top-right-radius: 6px;"
             "}"
@@ -491,8 +498,23 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             "QTabBar::tab:!selected {"
             "margin-top: 2px;"
             "}"
+            "QToolButton#tabClose {"
+            "background: transparent;"
+            "border: none;"
+            "border-radius: 8px;"
+            "padding: 0px;"
+            "}"
+            "QToolButton#tabClose:hover {"
+            "background: %2;"
+            "}"
             "QToolButton:hover {"
             "border-color: %3;"
+            "}"
+            "QLabel {"
+            "color: %3;"
+            "}"
+            "QCheckBox {"
+            "color: %3;"
             "}"
             "QLineEdit {"
             "background-color: %1;"
@@ -501,6 +523,21 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             "border-radius: 8px;"
             "}").arg(currentprimarycolor, currentsecondarycolor, currenttextcolor);
         qApp->setStyleSheet(style);
+        darkmode->setStyleSheet(
+            "QToolButton {"
+            "background-color: #000000;"
+            "color: #FFFFFF;"
+            "border: 2px solid #0050F0;"
+            "border-radius: 8px;"
+            "}");
+        lightmode->setStyleSheet(
+            "QToolButton {"
+            "background-color: #FFFFFF;"
+            "color: #000000;"
+            "border: 2px solid #0050F0;"
+            "border-radius: 8px;"
+            "}");
+
     };
 
     applyStyle();
@@ -562,6 +599,26 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         findlinedit->setFocus();
         findlinedit->selectAll();
         find(false);
+    });
+
+    connect(darkmode, &QToolButton::clicked, this, [this, applyStyle]() {
+        currentprimarycolor = "#000000";
+        currentsecondarycolor = "#0050F0";
+        currenttextcolor = "#FFFFFF";
+        m_db.addColor(1, currentprimarycolor);
+        m_db.addColor(2, currentsecondarycolor);
+        m_db.addColor(3, currenttextcolor);
+        applyStyle();
+    });
+
+    connect(lightmode, &QToolButton::clicked, this, [this, applyStyle]() {
+        currentprimarycolor = "#FFFFFF";
+        currentsecondarycolor = "#0050F0";
+        currenttextcolor = "#000000";
+        m_db.addColor(1, currentprimarycolor);
+        m_db.addColor(2, currentsecondarycolor);
+        m_db.addColor(3, currenttextcolor);
+        applyStyle();
     });
 
     connect(savshortcut, &QShortcut::activated, this, [this] {
@@ -871,6 +928,25 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         });
 
         const int index = tabwidget->addTab(view, "Loading...");
+
+        auto *closeWrap = new QWidget;
+        auto *wrapLayout = new QHBoxLayout(closeWrap);
+        wrapLayout->setContentsMargins(4, 0, 10, 0);
+        wrapLayout->setSpacing(0);
+
+        auto *closeBtn = new QToolButton;
+        closeBtn->setObjectName("tabClose");
+        closeBtn->setText("✕");
+        closeBtn->setFixedSize(18, 18);
+        closeBtn->setCursor(Qt::ArrowCursor);
+        connect(closeBtn, &QToolButton::clicked, this, [tabwidget, view]() {
+            const int i = tabwidget->indexOf(view);
+            if (i != -1) emit tabwidget->tabCloseRequested(i);
+        });
+
+        wrapLayout->addWidget(closeBtn);
+        tabwidget->tabBar()->setTabButton(index, QTabBar::RightSide, closeWrap);
+
         tabwidget->setCurrentIndex(index);
         if (!url.isEmpty())
             view->setUrl(url);
@@ -1027,8 +1103,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         progress->hide();
     });
 
-    connect(settingsbutton, &QToolButton::clicked, this, [this, adblockdescription, color, colornumber,invertlayoutdescription ,disableclosedescription ,disabletabrestoringdescription , tabwidget, shortcuts, progress, enableadblockerbutton, disabletabrestoring, linedit, visitmeongithub, savehistorybutton, closesettings, deletehistory, searchengine, invertlayoutbutton, resetallcookies, disableclosebutton, closebookmarks, hotkeyurledit, settingsBar, historyScroll]() {
+    connect(settingsbutton, &QToolButton::clicked, this, [this, lightmode, darkmode, adblockdescription, color, colornumber,invertlayoutdescription ,disableclosedescription ,disabletabrestoringdescription , tabwidget, shortcuts, progress, enableadblockerbutton, disabletabrestoring, linedit, visitmeongithub, savehistorybutton, closesettings, deletehistory, searchengine, invertlayoutbutton, resetallcookies, disableclosebutton, closebookmarks, hotkeyurledit, settingsBar, historyScroll]() {
         visitmeongithub->show();
+        darkmode->show();
+        lightmode->show();
         color->show();
         colornumber->show();
         savehistorybutton->hide();
@@ -1144,8 +1222,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     });
 
     connect(closesettings, &QToolButton::clicked, this,
-            [this, searchengine, restartnow, hotkeybutton, color, colornumber, hotkeywithiddescription, shortcuts, closesettings, adblockdescription ,invertlayoutdescription ,disableclosedescription ,disabletabrestoringdescription , enableadblockerbutton, disabletabrestoring, invertlayoutbutton, disableclosebutton, rightcorner, leftcorner, tabwidget, linedit, hotkeyurledit, settingsBar, bookmarkscroll, historyScroll]() {
-
+            [this, searchengine, lightmode, darkmode, restartnow, hotkeybutton, color, colornumber, hotkeywithiddescription, shortcuts, closesettings, adblockdescription ,invertlayoutdescription ,disableclosedescription ,disabletabrestoringdescription , enableadblockerbutton, disabletabrestoring, invertlayoutbutton, disableclosebutton, rightcorner, leftcorner, tabwidget, linedit, hotkeyurledit, settingsBar, bookmarkscroll, historyScroll]() {
+                darkmode->show();
+                lightmode->show();
                 hotkeywithiddescription->hide();
                 searchengine->hide();
                 restartnow->hide();
@@ -1311,9 +1390,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             const int target = pinned ? pinnedCount - 1 : pinnedCount;
             bar->moveTab(i, target);
 
-            const auto side = static_cast<QTabBar::ButtonPosition>(
-                bar->style()->styleHint(QStyle::SH_TabBar_CloseButtonPosition, nullptr, bar));
-            if (auto *btn = bar->tabButton(target, side))
+            if (auto *btn = bar->tabButton(target, QTabBar::RightSide))
                 btn->setVisible(pinned);
             updateTabTitle(tabwidget, view);
         }
@@ -1572,7 +1649,7 @@ void MainWindow::checkForUpdates(bool manual)
             tag.remove(0, 1);
 
         const QVersionNumber latest = QVersionNumber::fromString(tag);
-        const QVersionNumber current(0, 2);
+        const QVersionNumber current(0, 3);
 
         if (latest.isNull()) {
             if (manual)
