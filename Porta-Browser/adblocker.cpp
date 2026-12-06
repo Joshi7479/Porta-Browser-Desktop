@@ -9,7 +9,6 @@
 #include <QTextStream>
 #include <QWebEngineCookieStore>
 #include <QWebEngineProfile>
-#include <QWebEngineScript>
 #include <QWebEngineScriptCollection>
 #include <QWebEngineUrlRequestInfo>
 
@@ -124,8 +123,7 @@ void AdBlocker::interceptRequest(QWebEngineUrlRequestInfo &info)
     }
 }
 
-void AdBlocker::injectCosmeticFilter(QWebEngineProfile *profile) const
-{
+void AdBlocker::injectCosmeticFilter(QWebEngineProfile *profile) const {
     QJsonObject byDomain;
     for (auto it = m_domainSelectors.cbegin(); it != m_domainSelectors.cend(); ++it)
         byDomain.insert(it.key(), QJsonArray::fromStringList(it.value()));
