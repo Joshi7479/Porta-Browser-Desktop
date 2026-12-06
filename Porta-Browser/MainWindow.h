@@ -45,6 +45,7 @@ private:
     bool savehistory = true;
     bool currentsavehistorystate = true;
     bool curreentadblockerstate = true;
+    bool isfirstrun = true;
     void checkForUpdates(bool manual);
     int currentcolorid = 1;
     QString currentprimarycolor = "#000000";

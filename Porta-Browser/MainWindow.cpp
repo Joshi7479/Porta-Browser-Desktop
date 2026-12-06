@@ -21,6 +21,7 @@
 #include <QDebug>
 #include <QWebEngineDownloadRequest>
 #include <QFileDialog>
+#include <QJsonDocument>
 #include <QFileInfo>
 #include <QDir>
 #include <QScrollArea>
@@ -210,11 +211,15 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *tabwidget = new QTabWidget(central);
     auto *newtab = new QToolButton(tabwidget);
     auto *closeall = new QToolButton(tabwidget);
-    auto *menubutton = new QToolButton(tabwidget);
+    auto *historybutton = new QToolButton(tabwidget);
     auto *goback = new QToolButton(tabwidget);
     auto *goforward = new QToolButton(tabwidget);
     auto *reload = new QToolButton(tabwidget);
     auto *rightcorner = new QWidget(tabwidget);
+    auto *historyContent = new QWidget;
+    auto *historyScroll = new QScrollArea(central);
+    auto *bookmarkscroll = new QScrollArea(central);
+    auto *bookmarkContent = new QWidget;
     auto *rightlayout = new QHBoxLayout(rightcorner);
     auto *leftcorner = new QWidget(tabwidget);
     auto *leftlayout = new QHBoxLayout(leftcorner);
@@ -222,7 +227,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *darkmode = new QToolButton(central);
     auto *lightmode = new QToolButton(central);
     auto *bookmarkbutton = new QToolButton(tabwidget);
-    auto *disableclosebutton = new QCheckBox("Keep open when closing last tab", central);
+    auto *disableclosebutton = new QCheckBox("Keep browser open when closing last tab", central);
     auto *disableclosedescription = new QLabel("If disabled, after you close the last tab, the browser closes.\n", central);
     auto *invertlayoutbutton = new QCheckBox("Flip tab bar controls", central);
     auto *invertlayoutdescription = new QLabel("From the left to the right and from the right to the left.\n", central);
@@ -238,12 +243,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *visitmeongithub = new QToolButton(central);
     auto *getforandroid = new QToolButton(central);
     auto *savehistorybutton = new QCheckBox("Enable History" ,central);
-    auto *enableadblockerbutton = new QCheckBox("Enable Adblocker" ,central);
+    auto *enableadblockerbutton = new QCheckBox("Enable Ad- & Track- blocker" ,central);
     auto *adblockcount = new QLabel(central);
+    auto *settingsBar = new QWidget(central);
+    auto *settingsBarLayout = new QHBoxLayout(settingsBar);
     auto *restartnow = new QToolButton(central);
     auto *adblockdescription = new QLabel("Powered by easylist.to\nAds on Youtube may show up short.\nRestart to apply.\n" ,central);
-    auto *shortcuts = new QLabel("Shortcuts:\nCTRL + Shift + N: Opens a new private tab\nCTRL + Shift + Your number (Set it in the bookmark-menu): Opens the webside you have chosen\nCTRL + Shift + H: Delete history\nCTRL + arrow left / right: Go to the previous / next Tab\nCTRL + F: Search on the current page\nESC Close submenus or the search on page function\nCTRL + W / CTRL + F4: Close the current tab\nCTRL + T Opens a new Tab\nF5 / CTRL + R: Reload\nCTRL + S: Save the current page\nCTRL + 1-8: Opens the tabs 1-8\nCTRL + 9: Brings you to the newest tab\nCTRL + D: Mark / Unmark as bookmark\n\nMade by Joshi7479 in C++ with Qt and QtWebEngine, based on Chromium." ,central);
-    auto *hotkeywithiddescription = new QLabel("CTRL + Shift + your number: Call a shortcut.", central);
+    auto *shortcuts = new QLabel("Shortcuts:\nCTRL + B: Opens the bookmark page\nCTRL + Q: Opens the history\nCTRL + Shift + N: Opens a new private tab\nCTRL + Shift + Your number (Set it in the bookmark-menu): Opens the webside you have chosen\nCTRL + Shift + H: Delete history\nCTRL + arrow left / right: Go to the previous / next Tab\nCTRL + F: Search on the current page\nESC Close submenus or the search on page function\nCTRL + W / CTRL + F4: Close the current tab\nCTRL + T Opens a new Tab\nF5 / CTRL + R: Reload\nCTRL + S: Save the current page\nCTRL + 1-8: Opens the tabs 1-8\nCTRL + 9: Brings you to the newest tab\nCTRL + D: Mark / Unmark as bookmark\n\nMade by Joshi7479 in C++ with Qt and QtWebEngine, based on Chromium." ,central);
     auto *prev = new QToolButton;
     auto *next = new QToolButton;
     auto *closeButton = new QToolButton;
@@ -282,7 +288,15 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *zoomReset = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_0), this);
     auto *devShortcut = new QShortcut(QKeySequence(Qt::Key_F12), this);
     auto *privateShortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N), this);
+    auto *historyshortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_Q), this);
+    auto *bookmarkshortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_B), this);
+    QMessageBox::StandardButton darkorlightmode;
+    QMessageBox::StandardButton useadblock;
+    QMessageBox::StandardButton opensettings;
     auto nextPrivate = std::make_shared<bool>(false);
+
+    m_historyLayout = new QVBoxLayout(historyContent);
+    m_bookmarkLayout = new QVBoxLayout(bookmarkContent);
 
     QTabBar *bar = tabwidget->tabBar();
     bar->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -294,17 +308,15 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     progress->setRange(0, 100);
     progress->setTextVisible(false);
     progress->setFixedHeight(3);
-    progress->setStyleSheet(
-        "QProgressBar {border: none; background: transparent; }"
-            "QProgressBar::chunk {background: #00F0F0; }");
     progress->hide();
+
     rightlayout->setContentsMargins(0, 0, 0, 0);
     rightlayout->setSpacing(2);
     rightlayout->addWidget(mutesound);
     rightlayout->addWidget(bookmarkbutton);
     rightlayout->addWidget(hotkeybutton);
     rightlayout->addWidget(star);
-    rightlayout->addWidget(menubutton);
+    rightlayout->addWidget(historybutton);
     rightlayout->addWidget(settingsbutton);
 
     leftlayout->addWidget(goback);
@@ -315,6 +327,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     leftlayout->setContentsMargins(0, 0, 0, 0);
     leftlayout->setSpacing(2);
 
+    escShortcut->setContext(Qt::WidgetWithChildrenShortcut);
     getforandroid->setText("Download for Android");
     resetadblockcount->setText("Reset Adblockcounter");
     darkmode->setText("Reset colors (Dark Theme)");
@@ -324,7 +337,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     mutesound->setText("🔊");
     hotkeybutton->setText("⌘");
     star->setText("⭐");
-    menubutton->setText("≡");
+    historybutton->setText("≡");
     closesettings->setText("X");
     closebookmarks->setText("X");
     closeall->setText("X");
@@ -332,7 +345,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     goback->setText("<");
     reload->setText("⟳");
     goforward->setText(">");
-    colornumber->setPlaceholderText("Which color do you wan´t to change? 1: Primary, 2: Secondary, 3: Text");
+    colornumber->setPlaceholderText("Which color do you want to change? 1: Primary, 2: Secondary (Low contrast recommended), 3: Text (High contrast recommended)");
     color->setPlaceholderText("Hex code for the color you want.");
     restartnow->setText("Restart now to apply");
     deletehistory->setText("Delete the history");
@@ -342,18 +355,20 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     next->setText("▼");
     closeButton->setText("✕");
     settingsbutton->setText("⚙️");
+    searchengine->setPlaceholderText("Search-Engine");
+    linedit->setPlaceholderText("URL or search");
+    findlinedit->setPlaceholderText("Search here...");
+    if (currenthotkeyurl == "empty") {
+        hotkeybutton->hide();
+    } else {
+        hotkeyurledit->setText(currenthotkeyurl);
+    }
 
     tabwidget->setTabsClosable(false);
     tabwidget->setMovable(true);
 
-    searchengine->setPlaceholderText("Search-Engine");
-    linedit->setPlaceholderText("URL or search");
-    findlinedit->setPlaceholderText("Search here...");
-
-    auto *settingsBar = new QWidget(central);
     settingsBar->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    layout->setSpacing(4);
-    auto *settingsBarLayout = new QHBoxLayout(settingsBar);
+
     settingsBarLayout->setContentsMargins(0, 0, 0, 0);
     settingsBarLayout->setSpacing(2);
     settingsBarLayout->addStretch();
@@ -361,7 +376,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     settingsBarLayout->addWidget(lightmode);
     settingsBarLayout->addWidget(darkmode);
     settingsBarLayout->addWidget(resetadblockcount);
-    settingsBarLayout->addWidget(hotkeywithiddescription);
     settingsBarLayout->addWidget(savehistorybutton);
     settingsBarLayout->addWidget(resetallcookies);
     settingsBarLayout->addWidget(deletehistory);
@@ -369,25 +383,17 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     settingsBarLayout->addWidget(closebookmarks);
     settingsBarLayout->addWidget(closesettings);
     settingsBarLayout->addWidget(restartnow);
-    restartnow->setStyleSheet(
-        "QToolButton {"
-            "background-color: #F00000;"
-            "color: #FFFFFF"
-            "}");
-    auto *historyScroll = new QScrollArea(central);
+
     historyScroll->setWidgetResizable(true);
-    auto *historyContent = new QWidget;
-    m_historyLayout = new QVBoxLayout(historyContent);
     historyScroll->setWidget(historyContent);
     historyScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 
-    auto *bookmarkscroll = new QScrollArea(central);
     bookmarkscroll->setWidgetResizable(true);
-    auto *bookmarkContent = new QWidget;
-    m_bookmarkLayout = new QVBoxLayout(bookmarkContent);
     bookmarkscroll->setWidget(bookmarkContent);
     bookmarkscroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 
+    layout->insertWidget(layout->indexOf(tabwidget), findBar);
+    layout->setSpacing(4);
     layout->addWidget(settingsBar);
     layout->addWidget(searchengine);
     layout->addWidget(historyScroll, 1);
@@ -409,6 +415,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     layout->addWidget(disableclosebutton);
     layout->addWidget(disableclosedescription);
     layout->addWidget(shortcuts);
+
     setCentralWidget(central);
 
     shortcuts->hide();
@@ -422,20 +429,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     invertlayoutdescription->hide();
     disabletabrestoringdescription->hide();
     disableclosedescription->hide();
-    hotkeywithiddescription->hide();
     adblockcount->hide();
-
-    findLayout->setContentsMargins(0, 0, 0, 0);
-    findLayout->setSpacing(2);
-    findLayout->addWidget(findlinedit, 1);
-    findLayout->addWidget(findResult);
-    findLayout->addWidget(prev);
-    findLayout->addWidget(next);
-    findLayout->addWidget(closeButton);
-    layout->insertWidget(layout->indexOf(tabwidget), findBar);
     findBar->hide();
-    escShortcut->setContext(Qt::WidgetWithChildrenShortcut);
-
     bookmarkContent->hide();
     bookmarkscroll->hide();
     settingsBar->hide();
@@ -447,21 +442,31 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     colornumber->hide();
     getforandroid->hide();
 
-    if (currenthotkeyurl == "empty") {
-        hotkeybutton->hide();
-    } else {
-        hotkeyurledit->setText(currenthotkeyurl);
-    }
+    findLayout->setContentsMargins(0, 0, 0, 0);
+    findLayout->setSpacing(2);
+    findLayout->addWidget(findlinedit, 1);
+    findLayout->addWidget(findResult);
+    findLayout->addWidget(prev);
+    findLayout->addWidget(next);
+    findLayout->addWidget(closeButton);
+
     curreentadblockerstate = m_db.loadadblockstate();
-    enableadblockerbutton->setChecked(curreentadblockerstate);
     currentsavehistorystate = m_db.loadsavehistorystate();
-    savehistorybutton->setChecked(currentsavehistorystate);
     invertlayout = m_db.loadinvertlayoutstate();
-    invertlayoutbutton->setChecked(invertlayout);
     disabletabrestoringstate = m_db.loaddisablerestorestate();
-    disabletabrestoring->setChecked(disabletabrestoringstate);
     disableclosestate = m_db.loaddisableclosestate();
+
+    enableadblockerbutton->setChecked(curreentadblockerstate);
+    savehistorybutton->setChecked(currentsavehistorystate);
+    invertlayoutbutton->setChecked(invertlayout);
+    disabletabrestoring->setChecked(disabletabrestoringstate);
     disableclosebutton->setChecked(disableclosestate);
+
+    restartnow->setStyleSheet(
+        "QToolButton {"
+            "background-color: #F00000;"
+            "color: #FFFFFF"
+            "}");
 
     QString savedprimarycolor = m_db.getColorById(1);
     QString savedsecondarycolor = m_db.getColorById(2);
@@ -522,6 +527,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             "QCheckBox {"
             "color: %3;"
             "}"
+            "QProgressBar {"
+            "background: transparent;"
+            "border: none"
+            "}"
+            "QProgressBar::chunk {"
+            "background: %3"
+            "}"
             "QLineEdit {"
             "background-color: %1;"
             "color: %3;"
@@ -546,11 +558,54 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     };
 
+    isfirstrun = m_db.isfirstrun();
+
     applyStyle();
+
+    if (isfirstrun) {
+        QTimer::singleShot(0, this, [this, applyStyle, settingsbutton, enableadblockerbutton]() {
+            const auto darkorlightmode = QMessageBox::question(
+                this,
+                "Dark- or Lightmode?",
+                "Welcome to Porta-Browser! Do you want to use the lightmode (only recommended if your device is set to light mode!)?",
+                QMessageBox::Yes | QMessageBox::No);
+
+            if (darkorlightmode == QMessageBox::Yes) {
+                currentprimarycolor = "#FFFFFF";
+                currentsecondarycolor = "#0050F0";
+                currenttextcolor = "#000000";
+                applyStyle();
+            }
+
+            const auto useadblock = QMessageBox::question(
+                this,
+                "Use Adblocker",
+                "Do you want to use the ad- and trackingblocker?",
+                QMessageBox::Yes | QMessageBox::No);
+
+            if (useadblock == QMessageBox::No) {
+                m_db.saveadblockstate(false);
+                curreentadblockerstate = false;
+                enableadblockerbutton->setChecked(false);
+            }
+
+            const auto opensettings = QMessageBox::question(
+                this,
+                "Open Settings",
+                "Do you want to configure your experience in the settings before starting?",
+                QMessageBox::Yes | QMessageBox::No);
+
+            if (opensettings == QMessageBox::Yes) {
+                settingsbutton->click();
+            }
+
+            QMessageBox::information(this, "Welcome to Porta-Browser", "Enjoy your Porta-Browser experience!");
+        });
+    }
 
     const QList<QToolButton *> iconButtons = {
         goback, reload, goforward, closeall, newtab,
-        mutesound, bookmarkbutton, hotkeybutton, star, menubutton, settingsbutton
+        mutesound, bookmarkbutton, hotkeybutton, star, historybutton, settingsbutton
     };
     for (auto *b : iconButtons) {
         b->setFixedSize(32, 32);
@@ -567,6 +622,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         tabwidget->setCornerWidget(rightcorner, Qt::TopRightCorner);
         tabwidget->setCornerWidget(leftcorner,  Qt::TopLeftCorner);
     }
+
     rightcorner->show();
     leftcorner->show();
 
@@ -605,6 +661,17 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         findlinedit->setFocus();
         findlinedit->selectAll();
         find(false);
+    });
+
+    connect(bookmarkshortcut, &QShortcut::activated, this, [bookmarkbutton, closesettings] {
+        closesettings->click();
+        bookmarkbutton->click();
+    });
+
+    connect(historyshortcut, &QShortcut::activated, this, [historybutton, closesettings, closebookmarks] {
+        closesettings->click();
+        closebookmarks->click();
+        historybutton->click();
     });
 
     connect(darkmode, &QToolButton::clicked, this, [this, applyStyle]() {
@@ -649,7 +716,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(closeButton, &QToolButton::clicked, this, closeFindAndFocus);
 
     connect(tabwidget, &QTabWidget::currentChanged, this, closeFind);
-    connect(menubutton, &QToolButton::clicked, this, closeFind);
+    connect(historybutton, &QToolButton::clicked, this, closeFind);
     connect(bookmarkbutton, &QToolButton::clicked, this, closeFind);
 
     connect(linedit, &QLineEdit::returnPressed, this, [this, tabwidget, linedit]() {
@@ -1099,7 +1166,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         (*addNewTab)(QUrl("https://github.com/Joshi7479/Porta-Browser"));
     });
 
-    connect(menubutton, &QToolButton::clicked, this, [this, darkmode, lightmode, resetadblockcount, tabwidget, progress, shortcuts, enableadblockerbutton, disabletabrestoring, linedit, visitmeongithub, savehistorybutton, closesettings, deletehistory, searchengine, invertlayoutbutton, resetallcookies, disableclosebutton, closebookmarks, hotkeyurledit, settingsBar, historyScroll]() {
+    connect(historybutton, &QToolButton::clicked, this, [this, darkmode, lightmode, resetadblockcount, tabwidget, progress, shortcuts, enableadblockerbutton, disabletabrestoring, linedit, visitmeongithub, savehistorybutton, closesettings, deletehistory, searchengine, invertlayoutbutton, resetallcookies, disableclosebutton, closebookmarks, hotkeyurledit, settingsBar, historyScroll]() {
         visitmeongithub->hide();
         savehistorybutton->show();
         enableadblockerbutton->hide();
@@ -1157,10 +1224,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         adblockcount->show();
     });
 
-    connect(bookmarkbutton, &QToolButton::clicked, this, [this, disabletabrestoring, hotkeywithiddescription, restartnow, enableadblockerbutton, tabwidget, savehistorybutton, visitmeongithub, deletehistory, invertlayoutbutton, closebookmarks, disableclosebutton, resetallcookies, linedit, closesettings, settingsBar, bookmarkContent, bookmarkscroll]() {
+    connect(bookmarkbutton, &QToolButton::clicked, this, [this, disabletabrestoring, resetadblockcount, restartnow, enableadblockerbutton, tabwidget, savehistorybutton, visitmeongithub, deletehistory, invertlayoutbutton, closebookmarks, disableclosebutton, resetallcookies, linedit, closesettings, settingsBar, bookmarkContent, bookmarkscroll]() {
         visitmeongithub->hide();
-        hotkeywithiddescription->show();
         restartnow->hide();
+        resetadblockcount->hide();
         savehistorybutton->hide();
         enableadblockerbutton->hide();
         tabwidget->hide();
@@ -1232,9 +1299,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         refreshHistory();
     });
 
-    connect(closebookmarks, &QToolButton::clicked, this, [tabwidget, hotkeywithiddescription, closebookmarks, disableclosebutton, resetallcookies, linedit, closesettings, settingsBar, bookmarkContent, bookmarkscroll]() {
+    connect(closebookmarks, &QToolButton::clicked, this, [tabwidget, closebookmarks, disableclosebutton, resetallcookies, linedit, closesettings, settingsBar, bookmarkContent, bookmarkscroll]() {
         tabwidget->show();
-        hotkeywithiddescription->hide();
         linedit->show();
         bookmarkContent->hide();
         settingsBar->hide();
@@ -1246,12 +1312,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     });
 
     connect(closesettings, &QToolButton::clicked, this,
-            [this, searchengine, lightmode, getforandroid, darkmode, restartnow, adblockcount, hotkeybutton, color, colornumber, hotkeywithiddescription, shortcuts, closesettings, adblockdescription ,invertlayoutdescription ,disableclosedescription ,disabletabrestoringdescription , enableadblockerbutton, disabletabrestoring, invertlayoutbutton, disableclosebutton, rightcorner, leftcorner, tabwidget, linedit, hotkeyurledit, settingsBar, bookmarkscroll, historyScroll]() {
+            [this, searchengine, lightmode, getforandroid, darkmode, restartnow, adblockcount, hotkeybutton, color, colornumber, shortcuts, closesettings, adblockdescription ,invertlayoutdescription ,disableclosedescription ,disabletabrestoringdescription , enableadblockerbutton, disabletabrestoring, invertlayoutbutton, disableclosebutton, rightcorner, leftcorner, tabwidget, linedit, hotkeyurledit, settingsBar, bookmarkscroll, historyScroll]() {
                 darkmode->show();
                 getforandroid->hide();
                 lightmode->show();
                 adblockcount->hide();
-                hotkeywithiddescription->hide();
                 searchengine->hide();
                 restartnow->hide();
                 closesettings->hide();

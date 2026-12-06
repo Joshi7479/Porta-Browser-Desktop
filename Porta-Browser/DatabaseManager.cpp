@@ -66,6 +66,13 @@ bool DatabaseManager::createTables()
         return false;
         }
 
+    if (!q.exec("CREATE TABLE IF NOT EXISTS isfirstrun ("
+        "id INTEGER PRIMARY KEY CHECK (id = 1), "
+        "firstrun BOOLEAN NOT NULL DEFAULT 1)")) {
+        qWarning() << q.lastError().text();
+        return false;
+        }
+
     if (!q.exec("CREATE TABLE IF NOT EXISTS adblockcount ("
         "id INTEGER PRIMARY KEY CHECK (id = 1), "
         "count INTEGER NOT NULL DEFAULT 0)")) {
@@ -298,6 +305,38 @@ bool DatabaseManager::saveadblockcount(const int &count)
         return false;
     }
     return true;
+}
+
+bool DatabaseManager::saveisfirstrun(bool &firstrun) {
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+    if (!db.isOpen()) return false;
+
+    QSqlQuery q(db);
+    q.prepare("INSERT INTO isfirstrun (id, firstrun) "
+          "VALUES (1, :firstrun) "
+          "ON CONFLICT(id) DO UPDATE SET firstrun = excluded.firstrun");
+    q.bindValue(":firstrun", firstrun);
+
+    if (!q.exec()) {
+        qWarning() << q.lastError().text();
+        return false;
+    }
+    return true;
+}
+
+bool DatabaseManager::isfirstrun()
+{
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+    if (!db.isOpen())
+        return false;
+
+    QSqlQuery q(db);
+    if (!q.exec("SELECT firstrun FROM isfirstrun WHERE id = 1")) {
+        qWarning() << q.lastError().text();
+        return false;
+    }
+
+    return q.next() ? q.value(0).toBool() : false;
 }
 
 

@@ -68,6 +68,8 @@ public:
     QString getColorById(const int &id);
     int getadBlockCount(const int &id);
     bool saveadblockcount(const int &count);
+    bool isfirstrun();
+    bool saveisfirstrun(bool &firstrun);
 
 private:
     QString m_connectionName;
