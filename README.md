@@ -53,4 +53,5 @@ Bookmarks:
 
 
 Adblocker powered by easylist.to.
+
 Made by Joshi7479 in C++ with QT.
