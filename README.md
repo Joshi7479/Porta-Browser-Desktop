@@ -48,6 +48,9 @@ History:
 Settings:
 <img width="2050" height="1210" alt="Screenshot_20261206_175941" src="https://github.com/user-attachments/assets/e45a7097-0945-4590-98fd-3d13c609a78f" />
 
+Bookmarks:
+<img width="2050" height="1210" alt="Screenshot_20261206_180405" src="https://github.com/user-attachments/assets/5bd6cc75-98fa-441b-9a9d-a9b5ba713f7c" />
+
 
 Adblocker powered by easylist.to.
 Made by Joshi7479 in C++ with QT.
