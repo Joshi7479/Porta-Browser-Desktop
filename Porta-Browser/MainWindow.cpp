@@ -766,7 +766,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             linedit->setStyleSheet("");
     };
 
-    auto onDownload = [this](QWebEngineDownloadRequest *download) {
+    auto onDownload = [this, rightlayout](QWebEngineDownloadRequest *download) {
+        auto downloadview = new QLabel;
+        auto canceldownloadbutton = new QToolButton;
+        canceldownloadbutton->setIconSize(QSize(16, 16));
+        canceldownloadbutton->setText("X");
+        rightlayout->addWidget(downloadview);
+        rightlayout->addWidget(canceldownloadbutton);
         const QString dlDir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
         const QString path = QFileDialog::getSaveFileName(
             this, tr("Download file to"), dlDir + "/" + download->suggestedFileName());
@@ -780,15 +786,37 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         download->setDownloadDirectory(fi.absolutePath());
         download->setDownloadFileName(fi.fileName());
 
-        connect(download, &QWebEngineDownloadRequest::receivedBytesChanged, this, [download] {
+        connect(canceldownloadbutton, &QToolButton::clicked, this, [canceldownloadbutton, downloadview, download] {
+            download->cancel();
+            downloadview->deleteLater();
+            canceldownloadbutton->deleteLater();
+        });
+
+        connect(download, &QWebEngineDownloadRequest::receivedBytesChanged, this, [download, downloadview] {
+            double received = download->receivedBytes() / 1e9;
+            double total = download->totalBytes() / 1e9;
+            QString name = download->downloadFileName();
+            if (name.length() > 10)
+                name = name.left(10) + "...";
+            name.replace("&", "&&");
+            downloadview->setText(QString(" |%3: %1 / %2 GB| ")
+                          .arg(received, 0, 'f', 2)
+                          .arg(total, 0, 'f', 2)
+                          .arg(name));
+            downloadview->show();
             qDebug() << download->receivedBytes() << "/" << download->totalBytes();
         });
 
-        connect(download, &QWebEngineDownloadRequest::isFinishedChanged, this, [download] {
-            if (download->state() == QWebEngineDownloadRequest::DownloadCompleted)
+        connect(download, &QWebEngineDownloadRequest::isFinishedChanged, this, [download, canceldownloadbutton, downloadview] {
+            if (download->state() == QWebEngineDownloadRequest::DownloadCompleted) {
                 qDebug() << "Done:" << download->downloadDirectory() + "/" + download->downloadFileName();
-            else if (download->state() == QWebEngineDownloadRequest::DownloadInterrupted)
+            }
+            else if (download->state() == QWebEngineDownloadRequest::DownloadInterrupted) {
                 qDebug() << "Failed:" << download->interruptReasonString();
+                downloadview->setText("Download failed!");
+            }
+            downloadview->deleteLater();
+            canceldownloadbutton->deleteLater();
         });
 
         download->accept();
@@ -1224,7 +1252,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         adblockcount->show();
     });
 
-    connect(bookmarkbutton, &QToolButton::clicked, this, [this, disabletabrestoring, resetadblockcount, restartnow, enableadblockerbutton, tabwidget, savehistorybutton, visitmeongithub, deletehistory, invertlayoutbutton, closebookmarks, disableclosebutton, resetallcookies, linedit, closesettings, settingsBar, bookmarkContent, bookmarkscroll]() {
+    connect(bookmarkbutton, &QToolButton::clicked, this, [this, disabletabrestoring, darkmode, lightmode, resetadblockcount, restartnow, enableadblockerbutton, tabwidget, savehistorybutton, visitmeongithub, deletehistory, invertlayoutbutton, closebookmarks, disableclosebutton, resetallcookies, linedit, closesettings, settingsBar, bookmarkContent, bookmarkscroll]() {
         visitmeongithub->hide();
         restartnow->hide();
         resetadblockcount->hide();
@@ -1243,6 +1271,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         refreshBookmarks();
         closebookmarks->show();
         disabletabrestoring->hide();
+        darkmode->hide();
+        lightmode->hide();
     });
 
     connect(tab1, &QShortcut::activated, this, [tabwidget]() {
