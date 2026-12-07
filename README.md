@@ -8,8 +8,7 @@ Now also for Linux. This code should also be compatible with some modifications 
 A few weeks ago I started making <a href=https://github.com/Joshi7479/Porta-Browser>my own Andoid Browser.</a>
 And now I started rewriting it in C++ for Linux with QT and QTWebEgine (based on Chromium). The focus is on having not to much features but to make it fast. I think it is really good to use on old hardware. And to have fun while browsing, there is a integrated adblocker (powered by easylist.to).
 
-But:
-This Browser is in a really early state. So a few things might not work (as expected)!
+Note: The Browser is in beta state right now. Most things should work, but some won‘t. E.g. Userscripts or extensions are not supported yet. If you find any problems, feel free to contact me: Joshi7479@proton.me.  
 
 How to install?
 
