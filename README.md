@@ -29,8 +29,6 @@ For Arch based Distros (like CachyOS or EndeavourOS):
 4. Execute make.
 5. -> sudo make install.
 
-Porta Browser mad by <a href=https://github.com/Joshi7479>Joshi7479</a>
-
 Screenshots:
 
 <img width="2050" height="1164" alt="Screenshot_20261122_112311" src="https://github.com/user-attachments/assets/82e90825-6ade-4e8b-95af-4fc684432be8" />
