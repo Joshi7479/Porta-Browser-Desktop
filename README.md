@@ -1,5 +1,6 @@
 # Porta-Browser-Desktop
-<img width="1493" height="763" alt="Porta Logo+Schrifft" src="https://github.com/user-attachments/assets/d39f4374-68f2-4d1f-83ad-1aa3543c4873" />
+<img width="326" height="326" alt="Porta Desktopicon" src="https://github.com/user-attachments/assets/ce39c87a-539a-4473-924b-12b1a43592c9" />
+
 
 Just. Simple. Browsing. 
 
